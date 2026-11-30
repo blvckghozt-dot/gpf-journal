@@ -723,12 +723,15 @@ function buildTxns() {
   const pdfContrib = T.filter(x => x.kind === 'contrib').map(x => x.t), pdfSwitch = T.filter(x => x.kind === 'switch_in').map(x => x.t);
   const lastPdf = T.length ? T[T.length - 1].t : -1;
   const ents = [...S.user.entries].sort((a, b) => d2t(a.date) - d2t(b.date));
+  const navEndT = NAVDATES.length ? d2t(NAVDATES[NAVDATES.length - 1]) : null, todayT = d2t(todayD());
   for (const e of ents) {
-    const t = d2t(e.date); e._status = 'ok'; e._est = false; e._rows = [];
+    const t = d2t(e.date); e._status = 'ok'; e._est = false; e._rows = []; e._early = false;
     if (e.type === 'contrib') {
       if (pdfContrib.some(x => Math.abs(x - t) <= 4) || (t <= lastPdf && S.ledger?.files?.length)) { e._status = 'dup'; continue; }
       const mix = e.alloc || mixAt(t); if (!mix) { e._status = 'nomix'; continue; }
-      for (const [p, w] of Object.entries(mix)) { if (w <= 0) continue; const amt = r2(e.amount * w); const ex = navExact(p, t); const nv = e.units?.[p] ? amt / e.units[p] : (ex ? ex.v : navAt(p, t)?.v); if (!nv) { e._status = 'nonav'; continue; } if (!ex && !e.units?.[p]) e._est = true; const u = e.units?.[p] ?? r4(amt / nv); const row = {date: e.date, t, kind: 'contrib', plan: p, nav: r4(nv), units: u, amount: amt, src: 'entry', est: !ex && !e.units?.[p], eid: e.id}; T.push(row); e._rows.push(row); }
+      // เงินนำส่งที่ลงวันที่หลัง NAV ล่าสุด (ไม่เกินวันนี้) ให้นับในพอร์ตทันที ณ วันที่ NAV ล่าสุด เมื่อ NAV ถึงวันจริงจะคำนวณใหม่เอง
+      const bookT = navEndT != null && t > navEndT && t <= todayT ? navEndT : t; e._early = bookT !== t;
+      for (const [p, w] of Object.entries(mix)) { if (w <= 0) continue; const amt = r2(e.amount * w); const ex = navExact(p, t); const nv = e.units?.[p] ? amt / e.units[p] : (ex ? ex.v : navAt(p, t)?.v); if (!nv) { e._status = 'nonav'; continue; } if (!ex && !e.units?.[p]) e._est = true; const u = e.units?.[p] ?? r4(amt / nv); const row = {date: e.date, t: bookT, kind: 'contrib', plan: p, nav: r4(nv), units: u, amount: amt, src: 'entry', est: !ex && !e.units?.[p], eid: e.id}; T.push(row); e._rows.push(row); }
     } else if (e.type === 'switch') {
       if (pdfSwitch.some(x => Math.abs(x - t) <= 4)) { e._status = 'dup'; continue; }
       sortT(); const hb = holdingsAt(t);
@@ -1111,7 +1114,8 @@ function renderHome() {
   const idx = SERIES.findIndex(s => s.date === S.asOf);
   const last = st.last; const gpfPart = sumGov(t);
   const lastMktD = NAVDATES[NAVDATES.length - 1];
-  const waiting = S.user.entries.filter(e => e._status === 'ok' && e.date > lastMktD).length;
+  const early = S.user.entries.filter(e => e._status === 'ok' && e._early);
+  const waiting = S.user.entries.filter(e => e._status === 'ok' && !e._early && e.date > lastMktD).length;
   const statusPend = S.user.entries.filter(e => e._est && e._status === 'ok' && e.date <= lastMktD).length;
   const parts = Object.entries(v.parts).sort((a, b) => b[1].value - a[1].value);
   const est = parts.some(([p, o]) => o.navDate !== S.asOf);
@@ -1121,6 +1125,7 @@ function renderHome() {
   ${SA && backupDue() ? `<div class="banner info" style="margin-top:8px"><span>ไม่ได้สำรองข้อมูลมา ${backupDue()} วัน ข้อมูลอยู่ในเบราว์เซอร์นี้เครื่องเดียว</span><button class="btn ghost" data-act="backup" style="margin-left:auto;padding:0 4px">สำรอง</button></div>` : ''}
   ${ledgerIssues(S.ledger).filter(i => i.level === 'bad').map(i => `<div class="banner" style="margin-top:8px;background:var(--down-soft)"><span>${esc(i.text)}</span><button class="btn ghost" data-act="import" style="margin-left:auto;padding:0 4px;white-space:nowrap">นำเข้าเพิ่ม</button></div>`).join('')}
   ${statusPend ? `<div class="banner" style="margin-top:8px"><span>มี ${statusPend} รายการที่ใช้ NAV ประมาณการ เพราะ กบข. ยังไม่ประกาศราคาของวันนั้น ยอดจะปรับเองเมื่ออัปเดต NAV</span></div>` : ''}
+  ${early.length ? `<div class="banner info" style="margin-top:8px"><span>รวมเงินนำส่ง ${money(early.reduce((s, e) => s + e.amount, 0))} ที่บันทึกไว้ในยอดแล้ว ระหว่างรอ NAV ใช้ราคา ${thd(lastMktD)} ไปก่อน หน่วยจะคำนวณใหม่ให้เอง</span></div>` : ''}
   ${waiting ? `<div class="banner info" style="margin-top:8px"><span>มี ${waiting} รายการที่บันทึกล่วงหน้า จะรวมในพอร์ตเมื่อมี NAV ถึงวันนั้น</span></div>` : ''}
   <div class="card hero" style="margin-top:8px">
     <div class="hero-top"><span class="eyebrow">มูลค่าพอร์ตรวม</span>
@@ -1163,7 +1168,7 @@ function sumGov(t) {
   const sums = (S.ledger?.summary || []).filter(x => x.asOf && x.saving && (d2t(x.asOf) <= t || !T.some(y => y.kind === 'contrib' && y.t > t && y.t <= d2t(x.asOf)))).sort((a, b) => a.asOf.localeCompare(b.asOf)); const base = sums[sums.length - 1];
   const det0 = (S.ledger?.detail || []).filter(d => d.kind === 'contrib' && d2t(d.date) <= t && (!base || d2t(d.date) > d2t(base.asOf)));
   const det = base ? [{saving: base.saving[0], extra: base.extra?.[0] || 0, match: base.match?.[0] || 0, comp: base.comp?.[0] || 0, initial: base.initial?.[0] || 0}, ...det0] : det0;
-  const extra = S.user.entries.filter(e => e.type === 'contrib' && e._status === 'ok' && d2t(e.date) <= t);
+  const extra = S.user.entries.filter(e => e.type === 'contrib' && e._status === 'ok' && (e._rows[0]?.t ?? d2t(e.date)) <= t);
   if (!det.length) return '<p class="note">นำเข้าไฟล์ "ตามประเภทเงิน" เพื่อดูสัดส่วนเงินสะสม เงินสมทบ และเงินชดเชย</p>';
   const s = k => r2(det.reduce((a, d) => a + d[k], 0));
   const saving = s('saving'), extraS = s('extra'), match = s('match'), comp = s('comp'), init = s('initial'); const tot = saving + extraS + match + comp + init;
@@ -1326,10 +1331,10 @@ function historyYears() {
 }
 function historyTx() {
   const years = [...new Set(T.map(x => x.date.slice(0, 4)))].reverse(); const yr = S.txYear && years.includes(String(S.txYear)) ? String(S.txYear) : years[0];
-  const days = [...new Set(T.filter(x => x.date.startsWith(yr)).map(x => x.t))].reverse();
+  const days = [...new Set(T.filter(x => x.date.startsWith(yr)).map(x => x.date))].sort().reverse();
   const lbl = {opening: 'ยอดยกมา', contrib: 'เงินนำส่ง', switch_out: 'ย้ายออก', switch_in: 'ย้ายเข้า', adjust: 'ปรับหน่วย'};
   return `<div class="chips">${years.map(y => `<button class="chip" data-year="${y}" aria-pressed="${yr === y}">${y}</button>`).join('')}</div>
-  <div class="card">${days.map(t => { const g = T.filter(x => x.t === t); const k = g.some(x => x.kind.startsWith('switch')) ? 'sw' : g[0].kind === 'adjust' ? 'adj' : g[0].kind === 'opening' ? 'op' : 'in'; const amt = g.filter(x => x.kind === 'contrib').reduce((s, x) => s + x.amount, 0);
+  <div class="card">${days.map(d => { const g = T.filter(x => x.date === d); const k = g.some(x => x.kind.startsWith('switch')) ? 'sw' : g[0].kind === 'adjust' ? 'adj' : g[0].kind === 'opening' ? 'op' : 'in'; const amt = g.filter(x => x.kind === 'contrib').reduce((s, x) => s + x.amount, 0);
     return `<div class="li"><div class="ic ${k === 'sw' ? 'sw' : 'in'}">${k === 'sw' ? '⇄' : k === 'adj' ? '±' : '+'}</div><div class="body"><div class="t">${k === 'sw' ? 'เปลี่ยนแผนการลงทุน' : k === 'adj' ? 'ปรับหน่วยให้ตรง My GPF' : k === 'op' ? `ยอดยกมา (เงินต้น ${moneyN(S.ledger.opening.principal || 0)})` : 'เงินนำส่ง'} ${g.some(x => x.src === 'entry') ? '<span class="pill acc">บันทึกเอง</span>' : ''} ${g.some(x => x.src === 'pending') ? '<span class="pill acc">จากไฟล์ตามประเภทเงิน</span>' : ''} ${g.some(x => x.est) ? '<span class="pill warn">NAV ประมาณ</span>' : ''}</div><div class="s">${thd(g[0].date, true)}</div>
       ${g.map(x => `<div class="s mono" style="font-size:12px">${lbl[x.kind]} ${esc(sh(x.plan))} · ${x.nav ? nf(x.nav, 4) : '—'} × ${nf(x.units, 4)}${x.amount ? ' = ' + moneyN(x.amount) : ''}</div>`).join('')}</div>
       <div class="amt">${amt ? `<b class="up">+${moneyN(amt)}</b>` : `<span class="muted">${moneyN(g.filter(x => x.kind === 'switch_in').reduce((s, x) => s + x.amount, 0))}</span>`}</div></div>`; }).join('')}</div>`;
@@ -1467,7 +1472,7 @@ function rcProj() { // ประมาณเงิน กบข. ตอนเก
       <p class="note" style="margin:6px 0 0">คิดจากเงินเดือน ${M(+P.salary)} ขึ้นรอบละ ${+P.raise}% (1 เม.ย. / 1 ต.ค.)${P.teacher ? ` เพดานตามอันดับ${R.rank !== +P.rank ? ` และวิทยฐานะที่จะได้ (เกษียณที่ ${TEACHER[R.rank].k})` : ` ${TEACHER[R.rank].k}`}` : +P.ceiling > 0 ? ` เพดาน ${M(+P.ceiling)}` : ''} ออมเพิ่ม ${+(R.oom * 100).toFixed(1)}% ถึง 30 ก.ย. ${R.ret.getUTCFullYear() + 543} · เงินเดือนเดือนสุดท้ายราว ${M(R.last)} · ยอดรวมทุกประเภท (ถ้ารับบำเหน็จจะไม่ได้เงินชดเชย/ประเดิม) ตัวเลขใช้ดูภาพรวมเท่านั้น</p>`;
   }
   const h = horizon(); if (!h) return '';
-  const lastC = T.filter(x => x.kind === 'contrib').pop(); const monthly = lastC ? r2(T.filter(x => x.t === lastC.t && x.kind === 'contrib').reduce((s, x) => s + x.amount, 0)) : 0;
+  const lastC = T.filter(x => x.kind === 'contrib').pop(); const monthly = lastC ? r2(T.filter(x => x.date === lastC.date && x.kind === 'contrib').reduce((s, x) => s + x.amount, 0)) : 0;
   const V = SERIES.length ? SERIES[SERIES.length - 1].value : 0; const n = Math.max(0, Math.round(h.days / 30.44));
   const fv = r => { const rm = Math.pow(1 + r / 100, 1 / 12) - 1; return V * Math.pow(1 + rm, n) + (rm ? monthly * (Math.pow(1 + rm, n) - 1) / rm : monthly * n); };
   return `${head}<div class="grid3">${scen.map(([r, l]) => `<div class="mini"><div class="note">${l}/ปี</div><b class="num">${M(fv(r))}</b></div>`).join('')}</div>
@@ -1996,7 +2001,7 @@ function renderRecord() {
     ${toolBtn('import', 'นำเข้า PDF ใบแจ้งยอด', S.ledger?.txns?.length ? coverageText(S.ledger) : 'ไฟล์จากแอป My GPF ทุกปี', '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>')}
   </div>
   <div class="sec-h"><h2>รายการที่บันทึกเอง</h2><span class="note">${ents.length} รายการ</span></div>
-  <div class="card">${ents.length ? ents.map(e => `<div class="li"><div class="ic ${e.type === 'switch' ? 'sw' : 'in'}">${e.type === 'switch' ? '⇄' : e.type === 'units' ? '±' : '+'}</div><div class="body"><div class="t">${e.type === 'contrib' ? 'เงินนำส่ง ' + moneyN(e.amount) : e.type === 'switch' ? 'เปลี่ยนแผน → ' + esc(Object.keys(e.to || {}).map(sh).join(' + ')) : 'ปรับหน่วยให้ตรง My GPF'} ${stt[e._status] || ''} ${e._est && e._status === 'ok' ? '<span class="pill warn">NAV ประมาณ</span>' : ''}</div><div class="s">${thd(e.date, true)}${e._rows?.length ? ' · ' + e._rows.map(r => `${sh(r.plan)} ${r.units > 0 ? '+' : ''}${nf(r.units, 4)} หน่วย`).join(', ') : ''}</div></div><button class="btn ghost" data-del="${e.id}" aria-label="ลบรายการ">ลบ</button></div>`).join('') : '<p class="note" style="margin:0">เดือนที่ยังไม่มีใน PDF ให้บันทึกที่นี่ เมื่อนำเข้า PDF ปีใหม่ แอปจะใช้ตัวเลขจาก PDF แทนอัตโนมัติ</p>'}</div>
+  <div class="card">${ents.length ? ents.map(e => `<div class="li"><div class="ic ${e.type === 'switch' ? 'sw' : 'in'}">${e.type === 'switch' ? '⇄' : e.type === 'units' ? '±' : '+'}</div><div class="body"><div class="t">${e.type === 'contrib' ? 'เงินนำส่ง ' + moneyN(e.amount) : e.type === 'switch' ? 'เปลี่ยนแผน → ' + esc(Object.keys(e.to || {}).map(sh).join(' + ')) : 'ปรับหน่วยให้ตรง My GPF'} ${stt[e._status] || ''} ${e._est && e._status === 'ok' ? '<span class="pill warn">NAV ประมาณ</span>' : ''} ${e._early ? '<span class="pill ok">รวมในพอร์ตแล้ว</span>' : e._status === 'ok' && e.date > lastD ? '<span class="pill">รอ NAV ถึงวันนั้น</span>' : ''}</div><div class="s">${thd(e.date, true)}${e._rows?.length ? ' · ' + e._rows.map(r => `${sh(r.plan)} ${r.units > 0 ? '+' : ''}${nf(r.units, 4)} หน่วย`).join(', ') : ''}</div></div><button class="btn ghost" data-del="${e.id}" aria-label="ลบรายการ">ลบ</button></div>`).join('') : '<p class="note" style="margin:0">เดือนที่ยังไม่มีใน PDF ให้บันทึกที่นี่ เมื่อนำเข้า PDF ปีใหม่ แอปจะใช้ตัวเลขจาก PDF แทนอัตโนมัติ</p>'}</div>
   <div class="sec-h"><h2>ข้อมูล NAV</h2><span class="pill ${daysOld <= 5 ? 'ok' : 'warn'}">${daysOld <= 5 ? 'เป็นปัจจุบัน' : `ผ่านมา ${daysOld} วัน`}</span></div>
   <div class="card stack"><div class="row between"><div><div class="eyebrow">NAV ล่าสุดในแอป</div><b style="font-family:var(--f-display);font-size:18px">${thd(lastD, true)}</b><div class="note">${ld ? `${{gpf: 'ดึงจากเว็บ กบข.', auto: 'อัปเดตอัตโนมัติ', manual: 'วางข้อความ', excel: 'นำเข้า Excel'}[ld.source] || ld.source}${ld.savedAt ? ' · บันทึก ' + new Date(ld.savedAt).toLocaleString('th-TH', {dateStyle: 'medium', timeStyle: 'short'}) : ''}` : 'ข้อมูลตั้งต้นจากไฟล์ Excel ของ กบข.'}</div></div></div>
     <button class="btn block" data-act="navupdate">อัปเดต NAV จากเว็บ กบข.</button>
@@ -2033,7 +2038,7 @@ function openSheet(title, html, onMount) {
 const closeSheet = () => $('#sheetRoot').innerHTML = '';
 function planOptions(sel) { return PLANS.filter(p => !['เชิงรุก 20', 'เชิงรุก 75'].includes(p)).map(p => `<option value="${esc(p)}" ${p === sel ? 'selected' : ''}>แผน${esc(p)}</option>`).join(''); }
 function sheetContrib(date) {
-  const lastC = T.filter(x => x.kind === 'contrib').pop(); const lastAmt = lastC ? r2(T.filter(x => x.t === lastC.t && x.kind === 'contrib').reduce((s, x) => s + x.amount, 0)) : '';
+  const lastC = T.filter(x => x.kind === 'contrib').pop(); const lastAmt = lastC ? r2(T.filter(x => x.date === lastC.date && x.kind === 'contrib').reduce((s, x) => s + x.amount, 0)) : '';
   const nextDate = date || todayD();
   openSheet('บันทึกเงินนำส่ง', `<div class="stack">
     <div class="field"><label for="cDate">วันที่ กบข. บันทึกเงินนำส่ง</label><input class="inp" id="cDate" type="date" value="${beToIso(nextDate)}"><span class="hint" id="cDateTh"></span></div>
@@ -2298,7 +2303,7 @@ function applyTheme() { const th = S.user.settings.theme || store.get('theme', '
 /* ---------- persistence ---------- */
 let DB = null; const q = []; let qBusy = false;
 async function claudeUse(n) { try { return window.claude?.use ? await window.claude.use(n) : null; } catch { return null; } }
-function stripUser(u) { return {entries: u.entries.map(({_status, _est, _rows, ...e}) => e), checks: u.checks, settings: u.settings}; }
+function stripUser(u) { return {entries: u.entries.map(({_status, _est, _rows, _early, ...e}) => e), checks: u.checks, settings: u.settings}; }
 function enqueue(fn) { return new Promise((res) => { q.push(async () => { try { await fn(); } catch (e) { console.warn(e); toast(e?.code === 'quota_exceeded' ? 'พื้นที่เก็บข้อมูลเต็ม' : 'บันทึกขึ้นบัญชีไม่สำเร็จ เก็บไว้ในเครื่องนี้แทน'); } res(); }); run(); }); }
 async function run() { if (qBusy) return; qBusy = true; while (q.length) await q.shift()(); qBusy = false; }
 async function saveUser() { const u = stripUser(S.user); store.set('user', u); recompute(); window.Cloud?.touch(); if (DB) await enqueue(() => DB.doc('p/user').set(u)); }
