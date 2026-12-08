@@ -58,6 +58,7 @@ async function main() {
 
     await send('Page.enable');
     await send('Emulation.setDeviceMetricsOverride', { width: 430, height: 540, deviceScaleFactor: 3, mobile: true });
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] }); // same look on every machine
     await send('Page.navigate', { url });
     await sleep(2500);
     await ev(`document.querySelector('[data-tab=funds]').click()`);
