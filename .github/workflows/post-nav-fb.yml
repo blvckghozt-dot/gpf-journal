@@ -1,0 +1,55 @@
+name: โพสต์ NAV ลงเพจ Facebook
+
+# คอมออฟฟิศ (gpf-nav 10:00) push data/nav.json -> workflow นี้โพสต์ NAV ล่าสุดลงเพจ GPF Journal
+# ข้อความสร้างจาก data/nav.json ด้วยสคริปต์ ไม่ใช้ Claude · โพสต์ซ้ำวันเดิมไม่ได้ (state/fb-nav-posted.json)
+# ต้องตั้ง secrets: GPF_FB_PAGE_ID, GPF_FB_PAGE_TOKEN ถ้ายังไม่ตั้งจะข้ามเงียบๆ
+on:
+  push:
+    paths:
+      - data/nav.json
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "แค่แสดงข้อความที่จะโพสต์ ไม่โพสต์จริง"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: post-nav-fb
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      # แคปภาพหน้ากองทุนจากแอป (Chrome มีในเครื่อง runner) ถ้าล้มเหลวจะโพสต์เป็นข้อความอย่างเดียว
+      - name: แคปภาพหน้ากองทุน
+        id: shot
+        continue-on-error: true
+        run: node scripts/shot-funds.mjs "$RUNNER_TEMP/funds.png"
+      - name: เก็บภาพไว้ดู (เฉพาะรันทดสอบ)
+        if: ${{ inputs.dry_run && steps.shot.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: funds-shot
+          path: ${{ runner.temp }}/funds.png
+      - name: โพสต์ NAV ล่าสุด
+        env:
+          GPF_FB_PAGE_ID: ${{ secrets.GPF_FB_PAGE_ID }}
+          GPF_FB_PAGE_TOKEN: ${{ secrets.GPF_FB_PAGE_TOKEN }}
+        run: node scripts/post-nav-fb.mjs --image "$RUNNER_TEMP/funds.png" ${{ inputs.dry_run && '--dry-run' || '' }}
+      - name: บันทึกว่าโพสต์แล้ว
+        if: ${{ !inputs.dry_run }}
+        run: |
+          git config user.name "gpf-nav-bot"
+          git config user.email "gpf-nav-bot@users.noreply.github.com"
+          git add state/fb-nav-posted.json 2>/dev/null || true
+          git diff --cached --quiet || (git commit -m "NAV post log" && for i in 1 2 3; do git pull --rebase -q origin "${GITHUB_REF_NAME}" && git push && break; sleep 5; done)
