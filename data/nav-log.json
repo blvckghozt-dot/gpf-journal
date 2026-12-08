@@ -1,6 +1,15 @@
 {
  "runs": [
   {
+   "at": "2026-12-08T03:02:29Z",
+   "src": "office-pc",
+   "status": "new",
+   "date": "2569-12-03",
+   "plans": 14,
+   "flags": [],
+   "msg": "บันทึก NAV วันที่ 2569-12-03 14 แผน"
+  },
+  {
    "at": "2026-12-07T03:02:20Z",
    "src": "office-pc",
    "status": "same",
