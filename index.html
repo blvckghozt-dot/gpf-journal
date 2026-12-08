@@ -1421,7 +1421,12 @@ const TEACHER = [
   {k: 'คศ.2 ชำนาญการ', min: 16190, max: 41620, allow: 3500}, {k: 'คศ.3 ชำนาญการพิเศษ', min: 19860, max: 58390, allow: 5600},
   {k: 'คศ.4 เชี่ยวชาญ', min: 24400, max: 69040, allow: 9900}, {k: 'คศ.5 เชี่ยวชาญพิเศษ', min: 29980, max: 76800, allow: 13000},
 ];
-const RP_DEF = {birth: '', start: '', salary: '', raise: 2.5, ceiling: '', teacher: false, rank: 1, promo: {}, oom: null, ret: null, post: 3, inf: 2, path: 'pension', gpfMode: 'lump', gpfYears: 10, gpfSplit: 50, debts: [], target: '', income: '', deduct: '', retOther: 0};
+// ประเภทข้าราชการสมาชิก กบข. 14 ประเภท (ตามหน้า "เกี่ยวกับสมาชิก" ของ กบข.)
+const OCC = [['civil', 'ข้าราชการพลเรือน'], ['judge', 'ข้าราชการฝ่ายตุลาการ'], ['prosecutor', 'ข้าราชการฝ่ายอัยการ'], ['teacher', 'ข้าราชการครูและบุคลากรทางการศึกษา'],
+  ['parliament', 'ข้าราชการรัฐสภาสามัญ'], ['police', 'ข้าราชการตำรวจ'], ['military', 'ข้าราชการทหาร'], ['constcourt', 'ข้าราชการสำนักงานศาลรัฐธรรมนูญ'],
+  ['admincourt', 'ข้าราชการฝ่ายศาลปกครอง'], ['audit', 'ข้าราชการสำนักงานการตรวจเงินแผ่นดิน'], ['nacc', 'ข้าราชการสำนักงาน ป.ป.ช.'], ['royal', 'ข้าราชการในพระองค์'],
+  ['local', 'ข้าราชการที่โอนไปเป็นข้าราชการส่วนท้องถิ่น'], ['univ', 'ข้าราชการพลเรือนในสถาบันอุดมศึกษา / พนักงานมหาวิทยาลัยในกำกับของรัฐ']];
+const RP_DEF = {birth: '', start: '', occ: '', extra: '', salary: '', raise: 2.5, ceiling: '', teacher: false, rank: 1, promo: {}, oom: null, ret: null, post: 3, inf: 2, path: 'pension', gpfMode: 'lump', gpfYears: 10, gpfSplit: 50, debts: [], target: '', income: '', deduct: '', retOther: 0};
 const rpGet = () => { const P = {...RP_DEF, ...store.get('retPlan', {})}; for (const k of ['raise', 'post', 'inf', 'gpfYears', 'gpfSplit']) if (P[k] === '' || P[k] == null) P[k] = RP_DEF[k]; if (P.ret === '') P.ret = null; if (P.oom === '') P.oom = null; return P; };
 function planCagr(p, yrs = 5) { const a = NAV[p]; if (!a?.length) return null; const e = a[a.length - 1]; const s = a.find(n => n.t >= e.t - yrs * 365.25) || a[0]; const y = (e.t - s.t) / 365.25; return y >= 1 && s.v ? Math.pow(e.v / s.v, 1 / y) - 1 : null; }
 function rpDefaultReturn() { // ผลตอบแทนเฉลี่ยต่อปี 5 ปีของสัดส่วนแผนที่ถืออยู่
@@ -1451,10 +1456,10 @@ function rpSim(P, oomOverride) {
     hist.push(sal); m++; if (m > 11) { m = 0; y++; }
   }
   const last = hist.length ? hist[hist.length - 1] : sal; const h60 = hist.slice(-60); const avg60 = h60.length ? h60.reduce((a, b) => a + b, 0) / h60.length : last;
-  const svc = (ret - new Date(P.start + 'T00:00:00Z')) / 864e5 / 365.25;
+  const svcReal = (ret - new Date(P.start + 'T00:00:00Z')) / 864e5 / 365.25, extra = Math.max(0, +P.extra || 0), svc = svcReal + extra; // เวลาราชการทวีคูณ: ผู้ใช้กรอกส่วนที่นับเพิ่ม
   const pension = Math.min(avg60 * svc / 50, avg60 * 0.7);
   const yrs = (ret - now) / 864e5 / 365.25;
-  return {ret, yrs, last, avg60, svc, pension, bamnet: last * svc, gpfAll: mine + match + keep, gpfPart: mine + match, keepAmt: keep, dorm: Math.min(pension * 15, 200000), rank, allow: P.teacher ? TEACHER[rank].allow : 0, est: B.est, r, oom, monthlyNow: +P.salary * (0.03 + oom)};
+  return {ret, yrs, last, avg60, svc, svcReal, extra, pension, bamnet: last * svc, gpfAll: mine + match + keep, gpfPart: mine + match, keepAmt: keep, dorm: Math.min(pension * 15, 200000), rank, allow: P.teacher ? TEACHER[rank].allow : 0, est: B.est, r, oom, monthlyNow: +P.salary * (0.03 + oom)};
 }
 function rpInst(B, P) { const N = Math.max(1, +P.gpfYears || 10) * 12, rm = (+P.post || 0) / 1200; return B > 0 ? (rm ? B * rm / (1 - Math.pow(1 + rm, -N)) : B / N) : 0; }
 function rpPay(P, R) { // เงินก้อน + รายได้ต่อเดือน ตามทางเลือก (บำเหน็จ/บำนาญ, วิธีรับเงิน กบข.)
@@ -1587,6 +1592,9 @@ function retirePlanCard() {
       <div class="field"><label>ออมเพิ่ม (% เพิ่มจาก 3%)</label><input class="inp num" type="number" min="0" max="27" inputmode="decimal" data-rp="oom" value="${esc(P.oom ?? S.user.settings.oomperm ?? 0)}"></div>
       <div class="field"><label>ผลตอบแทน กบข. ต่อปี (%)</label><input class="inp num" type="number" step="0.1" inputmode="decimal" data-rp="ret" value="${esc(P.ret ?? defR)}"><span class="note" style="margin:2px 0 0">ค่าเริ่มต้น ${defR}% = เฉลี่ย 5 ปีของแผนที่ถืออยู่</span></div>
     </div>
+    <div class="field"><label>ประเภทข้าราชการ (สมาชิก กบข.)</label><select class="inp" data-rp="occ"><option value="">ไม่ระบุ</option>${OCC.map(([k, t]) => `<option value="${k}"${P.occ === k ? ' selected' : ''}>${t}</option>`).join('')}</select>
+      <span class="note" style="margin:2px 0 0">ตามข้อมูลกรมบัญชีกลางที่ตรวจได้ สูตรบำเหน็จบำนาญของสมาชิก กบข. คือ เงินเดือนเฉลี่ย 60 เดือนสุดท้าย × เวลาราชการ ÷ 50 ไม่เกิน 70% ไม่พบว่าแยกสูตรตามประเภท ส่วนที่ต่างกันคือบัญชีเงินเดือนและเพดานของแต่ละสายงาน (กรอกเพดานเองได้) · แอปคิดเกษียณที่อายุ 60 ปีเหมือนกันทุกประเภท ถ้าสายงานของคุณเกษียณต่างไป ตัวเลขจะคลาดเคลื่อน</span></div>
+    <div class="field"><label>เวลาราชการที่นับเพิ่มแบบทวีคูณ (ปี, ไม่บังคับ)</label><input class="inp num" type="number" min="0" step="0.1" inputmode="decimal" data-rp="extra" value="${esc(P.extra)}" placeholder="เช่น 2"><span class="note" style="margin:2px 0 0">สำหรับผู้ที่ได้นับเวลาราชการทวีคูณตามกฎหมาย (เช่น ปฏิบัติหน้าที่ในพื้นที่ประกาศกฎอัยการศึกหรือสถานการณ์ฉุกเฉินตามที่กำหนด) ใส่เฉพาะส่วนที่เพิ่ม เช่น นับ 2 ปีเป็น 4 ปี ให้ใส่ 2 · ขอรับรองจำนวนปีจากต้นสังกัด</span></div>
     <label class="row" style="gap:8px"><input type="checkbox" data-rp="teacher" ${P.teacher ? 'checked' : ''}> เป็นข้าราชการครู (คิดเพดานเงินเดือนตามอันดับ และวิทยฐานะ)</label>
     ${P.teacher ? `<div class="rpgrid"><div class="field"><label>อันดับตอนนี้</label><select class="inp" data-rp="rank">${TEACHER.map((t, i) => `<option value="${i}"${+P.rank === i ? ' selected' : ''}>${t.k}</option>`).join('')}</select></div>
       ${TEACHER.map((t, i) => i > +P.rank && i >= 2 ? `<div class="field"><label>ได้ ${t.k.split(' ')[1]} ปี พ.ศ.</label><select class="inp" data-rpp="${i}">${yrOpts(i)}</select></div>` : '').join('')}</div>
@@ -1638,7 +1646,7 @@ function rpRender() {
   const extra = R.bamnet - R.keepAmt, be = R.pension > 0 && extra > 0 ? extra / R.pension / 12 : null;
   out.innerHTML = `<hr style="border:0;border-top:1px solid var(--line-2);margin:4px 0">
     <div class="kvs"><div><span>เกษียณ</span><span>30 ก.ย. ${yBE} (อีก ${R.yrs.toFixed(1)} ปี)</span></div>
-      <div><span>อายุราชการตอนเกษียณ</span><span>${R.svc.toFixed(2)} ปี</span></div>
+      <div><span>อายุราชการตอนเกษียณ</span><span>${R.svc.toFixed(2)} ปี${R.extra > 0 ? ` (จริง ${R.svcReal.toFixed(2)} + ทวีคูณ ${+R.extra.toFixed(2)})` : ''}</span></div>
       <div><span>เงินเดือนเดือนสุดท้าย</span><span>${M(R.last)}</span></div>
       <div><span>เงินเดือนเฉลี่ย 60 เดือนสุดท้าย</span><span>${M(R.avg60)}</span></div>
       ${P.teacher ? `<div><span>อันดับตอนเกษียณ</span><span>${TEACHER[R.rank].k}${R.allow ? ` (+วิทยฐานะ ${M(R.allow)}/เดือน)` : ''}</span></div>` : ''}</div>
@@ -1665,9 +1673,10 @@ function rpBind() {
   const onIn = e => { const el = e.target; if (!el.dataset.rp && !el.dataset.rpp) return; const P = rpGet();
     if (el.dataset.rpp) { P.promo = {...(P.promo || {}), [el.dataset.rpp]: el.value}; }
     else if (el.type === 'checkbox') P[el.dataset.rp] = el.checked;
+    else if (el.dataset.rp === 'occ') { P.occ = el.value; P.teacher = el.value === 'teacher' ? true : (P.occ === '' ? P.teacher : false); }
     else P[el.dataset.rp] = el.type === 'number' || el.tagName === 'SELECT' && el.dataset.rp === 'rank' ? (el.value === '' ? '' : +el.value) : el.value;
     planSave('retPlan',P);
-    if (el.type === 'checkbox' || el.dataset.rp === 'rank' || (el.dataset.rp === 'birth' && !+S.user.settings.retireYear)) { renderRetire(); return; }
+    if (el.type === 'checkbox' || el.dataset.rp === 'rank' || el.dataset.rp === 'occ' || (el.dataset.rp === 'birth' && !+S.user.settings.retireYear)) { renderRetire(); return; }
     clearTimeout(tm); tm = setTimeout(rpRender, 250); };
   card.addEventListener('input', onIn); $('#rpCard2')?.addEventListener('input', onIn);
   const dc = $('#rpDebt');
