@@ -1,12 +1,13 @@
 name: โพสต์ NAV ลงเพจ Facebook
 
-# คอมออฟฟิศ (gpf-nav 10:00) push data/nav.json -> workflow นี้โพสต์ NAV ล่าสุดลงเพจ GPF Journal
+# คอมออฟฟิศ (gpf-nav 10:00) push data/nav.json -> workflow นี้ (11:30) โพสต์ NAV ล่าสุดลงเพจ GPF Journal
 # ข้อความสร้างจาก data/nav.json ด้วยสคริปต์ ไม่ใช้ Claude · โพสต์ซ้ำวันเดิมไม่ได้ (state/fb-nav-posted.json)
 # ต้องตั้ง secrets: GPF_FB_PAGE_ID, GPF_FB_PAGE_TOKEN ถ้ายังไม่ตั้งจะข้ามเงียบๆ
 on:
-  push:
-    paths:
-      - data/nav.json
+  # 11:30 น. เวลาไทย (04:30 UTC) ทุกวัน: โพสต์ NAV ล่าสุดที่ยังไม่เคยโพสต์ วันไหนไม่มี NAV ใหม่สคริปต์จะข้ามเอง (state/fb-nav-posted.json)
+  # gpf-nav ดึง NAV 10:00 ก่อนหน้านี้ ถ้า GitHub เริ่มรอบช้า โพสต์จะช้าตาม กดรันเองได้ด้านล่าง
+  schedule:
+    - cron: "30 4 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
