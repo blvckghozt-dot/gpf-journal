@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://gpf-journal.mathaday.app/sitemap.xml
