@@ -312,6 +312,17 @@ input[type=range]{width:100%;accent-color:var(--accent)}
 @media (min-width:700px){.wrap{padding-top:8px}}
 </style>
 
+<script>(function(){var t;try{t=(document.cookie.match(/(?:^|; )mad_theme=(dark|light)/)||[])[1]||localStorage.getItem('mad:theme')}catch(e){}document.documentElement.setAttribute('data-theme',t==='dark'||t==='light'?t:matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')})()</script>
+<script defer src="https://account.mathaday.app/bar.js" data-app="gpf"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Noto+Sans+Thai:wght@400;500;700&display=swap">
+<style id="mad-look">
+/* Math a Day shared look. Gain/loss and chart colours stay as they were. */
+:root,:root[data-theme="light"]{--bg:#f7f5ff;--surface:#fff;--surface-2:#f3f0fd;--ink:#1b1240;--ink-2:#453a78;--muted:#6b609c;--line:#d9d1f3;--line-2:#e8e3f8;--accent:#6d28d9;--accent-ink:#fff;--accent-soft:#efe8ff;--shadow:0 1px 2px rgba(27,18,64,.06),0 4px 16px rgba(27,18,64,.06);color-scheme:light}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0b0720;--surface:#1b1342;--surface-2:#241a55;--ink:#f2efff;--ink-2:#cfc8ee;--muted:#a79fd0;--line:#3b2c7a;--line-2:#2d2262;--accent:#a78bfa;--accent-ink:#12082b;--accent-soft:#2f2270;--shadow:0 1px 2px rgba(0,0,0,.3);color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b0720;--surface:#1b1342;--surface-2:#241a55;--ink:#f2efff;--ink-2:#cfc8ee;--muted:#a79fd0;--line:#3b2c7a;--line-2:#2d2262;--accent:#a78bfa;--accent-ink:#12082b;--accent-soft:#2f2270;--shadow:0 1px 2px rgba(0,0,0,.3);color-scheme:dark}
+:root{--f-display:"Chakra Petch","Noto Sans Thai",system-ui,sans-serif;--f-body:"Noto Sans Thai",system-ui,"Segoe UI",sans-serif}
+#mad-bar{width:auto!important;margin-inline:calc(-1 * max(16px,env(safe-area-inset-left,0px))) calc(-1 * max(16px,env(safe-area-inset-right,0px)))}
+</style>
 <header class="top"><div class="top-in">
   <div class="brand">
     <img class="mark" src="icons/icon-192.png?v=2" alt="" width="36" height="36">
@@ -2292,7 +2303,7 @@ function sheetSettings() {
     <button class="btn block" id="setSave">บันทึก</button>
     <div class="card stack"><b>ล้างข้อมูลพอร์ต</b><p class="note" style="margin:0">ลบรายการจาก PDF ยอดยกมา และรายการที่บันทึกเอง เพื่อนำเข้าไฟล์ใหม่ทั้งหมด การตั้งค่าและ NAV ยังอยู่ ควรสำรองข้อมูลก่อน</p><button class="btn danger" id="clearBtn">ล้างข้อมูลพอร์ต</button></div>
     <p class="note">GPF Journal ใช้ข้อมูลจากใบแจ้งยอดของคุณและ NAV ที่ กบข. เผยแพร่ ตัวเลขทางการให้ยึดตามแอป My GPF</p></div>`, b => {
-    b.querySelectorAll('[data-theme-set]').forEach(x => x.addEventListener('click', () => { st.theme = x.dataset.themeSet; applyTheme(); b.querySelectorAll('[data-theme-set]').forEach(y => y.setAttribute('aria-pressed', y === x)); }));
+    b.querySelectorAll('[data-theme-set]').forEach(x => x.addEventListener('click', () => { st.theme = x.dataset.themeSet; setMadTheme(st.theme); applyTheme(); b.querySelectorAll('[data-theme-set]').forEach(y => y.setAttribute('aria-pressed', y === x)); }));
     $('#setSave').addEventListener('click', async () => { st.oomperm = +$('#oomIn').value || 0; { const y = +$('#retIn').value; st.retireYear = y >= curYearBE() && y <= curYearBE() + 45 ? y : null; } await saveUser(); closeSheet(); toast('บันทึกการตั้งค่าแล้ว'); });
     if ($('#usageBox')) usageStatsHtml().then(h => { const x = $('#usageBox'); if (x) x.innerHTML = h; });
     $('#bkOut').addEventListener('click', doBackup); window.Member?.bindSettings(closeSheet); window.Cloud?.bind(b);
@@ -2315,7 +2326,10 @@ const backupObj = () => ({app: 'gpf-journal', v: 1, savedAt: Date.now(), ledger:
 function applyPlans(j) { for (const k of ['retPlan', 'tax']) if (j?.plans?.[k]) store.set(k, j.plans[k]); }
 async function restoreBackup(file) { try { await applyBackup(JSON.parse(await file.text())); closeSheet(); store.set('lastBackup', Date.now()); toast('กู้คืนข้อมูลแล้ว'); } catch { toast('ไฟล์นี้ไม่ใช่ไฟล์สำรองของ GPF Journal'); } }
 function backupDue() { if (!S.ledger) return 0; if (window.Cloud?.enabled) { let at = 0; try { at = new Date(JSON.parse(localStorage.getItem('gpfj:cloud:at'))).getTime() || 0; } catch {} if (Date.now() - at < 30 * 864e5) return 0; } const last = store.get('lastBackup', 0) || S.ledger.importedAt || 0; const days = Math.floor((Date.now() - last) / 864e5); return days >= 30 ? days : 0; }
-function applyTheme() { const th = S.user.settings.theme || store.get('theme', 'system'); store.set('theme', th); if (th === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', th); }
+const madTheme = () => (document.cookie.match(/(?:^|; )mad_theme=(dark|light)/) || [])[1];
+function setMadTheme(t) { document.cookie = 'mad_theme=' + (t === 'system' ? '; max-age=0' : t + '; max-age=31536000') + '; path=/; samesite=lax' + (/(^|\.)mathaday\.app$/.test(location.hostname) ? '; domain=.mathaday.app' : ''); try { if (t === 'system') localStorage.removeItem('mad:theme'); else localStorage.setItem('mad:theme', t); } catch { /* */ } }
+addEventListener('mad:theme', e => { S.user.settings.theme = e.detail; store.set('theme', e.detail); });
+function applyTheme() { const th = madTheme() || S.user.settings.theme || store.get('theme', 'system'); S.user.settings.theme = th; store.set('theme', th); if (th === 'system') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', th); }
 
 /* ---------- persistence ---------- */
 let DB = null; const q = []; let qBusy = false;
