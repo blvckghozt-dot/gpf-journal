@@ -889,24 +889,49 @@ function render() {
   if (!proGate()) views[vid]();
 }
 
-/* ---------- Pro: เมนูกองทุน วางแผน ข่าว (ใช้ฟรีถึง 31 ธ.ค. 2569) ---------- */
+/* ---------- Pro (เปิดให้ใช้ฟรีทุกส่วนถึง 31 ธ.ค. 2569) ---------- */
+// ฟรี: พอร์ต ประวัติ บันทึก · กองทุน: อันดับ ล่าสุด/1 เดือน/ต้นปี · ข่าว: หัวข้อข่าว
+// Pro: จำลองแผนด้วยเงินจริง ผลตอบแทนระยะยาวและความเสี่ยง วางแผน (ความเสี่ยง เกษียณ ภาษี) แนวโน้มรายแผน
 // เป็นการล็อกแบบเบาในเบราว์เซอร์ · สิทธิ์มาจากศูนย์บัญชี และจำไว้ในเครื่องเพื่อใช้ตอนออฟไลน์
-const PRO_TABS = ['funds', 'plan', 'news'];
 const PRO_START = Date.parse('2027-01-01T00:00:00+07:00');
 const PRO_ACC = 'https://account.mathaday.app';
 const isPro = () => !SA || Date.now() < PRO_START || (store.get('pro', null)?.expires || 0) > Date.now();
-// แสดงข้อความแจ้ง หรือหน้าล็อก · คืน true เมื่อล็อกอยู่
-function proGate() {
-  const box = $('#proNote'); const gated = SA && PRO_TABS.includes(S.tab); const locked = gated && !isPro();
-  box.hidden = !(locked || (gated && Date.now() < PRO_START));
-  if (box.hidden) { box.innerHTML = ''; return false; }
-  const why = 'การอัปเดตข่าวและ NAV มีต้นทุน';
-  if (!locked) { box.innerHTML = `<div class="banner" style="display:block;margin-top:8px;background:var(--warn-soft)"><b>📢 เมนูกองทุน วางแผน และข่าว จะเป็นฟีเจอร์ Pro</b><br>${why} จึงเปิดให้ใช้ฟรีถึง 31 ธ.ค. 2569</div>`; return false; }
+const PRO_WHAT = {funds: 'ตารางความเสี่ยง ผลตอบแทน 1–5 ปี และจำลองแผนด้วยเงินจริง', plan: 'เมนูวางแผน (ความเสี่ยง เกษียณ ภาษี)', news: 'แนวโน้มรายแผนและรายละเอียดข่าว'};
+// ประโยคชวนจากข้อมูลของผู้ใช้เอง (ผลในอดีต ไม่ใช่คำแนะนำ)
+function proTease(tab) {
+  if (tab === 'funds') {
+    if (T.length && SERIES.length) {
+      const b = SERIES[SERIES.length - 1].t, first = T[0].t, a = Math.max(b - 1095, first - 1), me = valueAt(b).value;
+      const sims = PLANS.filter(p => NAV[p]).map(p => simulate(p, a, b)).filter(Boolean); const n = sims.filter(s => s.end > me).length;
+      if (sims.length) { const per = a > b - 1095 ? `ตั้งแต่ ${thd(t2d(first))}` : 'ใน 3 ปีที่ผ่านมา';
+        return n ? `${per} มี ${n} จาก ${sims.length} แผนที่จะให้เงินมากกว่าพอร์ตจริงของคุณ` : `${per} พอร์ตของคุณได้มากกว่าการถือแผนใดแผนเดียวทั้ง ${sims.length} แผน`; }
+    }
+    return 'ถ้าเงินของคุณอยู่แผนอื่นมาตลอด จะมีเท่าไร';
+  }
+  if (tab === 'plan') { const q = quickGet(); const v = T.length && SERIES.length ? valueAt(SERIES[SERIES.length - 1].t).value : q ? quickVal(q, navLastT()) : 0;
+    return v ? `เงิน กบข. ${money(v, 0)} ของคุณ จะเป็นเท่าไรในวันเกษียณ` : 'ตอนเกษียณจะมีเงินใช้เดือนละเท่าไร'; }
+  const held = heldPlans().filter(p => (S.outlook || []).some(o => o.plan === p)); return held.length ? `ตอนนี้อะไรหนุนและอะไรกดดันแผน${sh(held[0])}ที่คุณถือ` : 'ข่าวสัปดาห์นี้กระทบแผนไหนบ้าง';
+}
+const PRO_GET = {
+  funds: ['จำลองทุกแผนด้วยเงินนำส่งจริงของคุณ เทียบเป็นบาท', 'ผลตอบแทน 1, 3, 5 ปี พร้อมความผันผวนและช่วงที่ลงหนักที่สุด', 'กราฟเทียบการเติบโตได้ 6 แผน'],
+  plan: ['ประมาณเงินก้อนและรายได้ต่อเดือนหลังเกษียณ', 'ต้องออมเพิ่มกี่ % ถึงจะได้ตามเป้า และช่วยลดภาษีเท่าไร', 'ระดับความเสี่ยงที่เข้ากับเวลาที่เหลือก่อนเกษียณ'],
+  news: ['แนวโน้มรายแผน พร้อมปัจจัยหนุนและปัจจัยกดดัน', 'สรุปรายละเอียดข่าวสำคัญ และกรองเฉพาะแผนที่คุณถือ'],
+};
+function proCard(tab) {
   const back = encodeURIComponent(location.origin + location.pathname + location.hash);
-  box.innerHTML = `<div class="card stack" style="margin-top:12px;text-align:center"><h2>🔒 เมนูนี้เป็นฟีเจอร์ Pro</h2>
-    <p class="note" style="margin:0">${why} เมนูกองทุน วางแผน และข่าว จึงเปิดเฉพาะสมาชิก Pro ส่วนพอร์ตและการบันทึกของคุณยังใช้ได้ฟรีเหมือนเดิม</p>
+  return `<div class="card stack" style="margin-top:12px;border:1.5px solid var(--accent)"><div><div class="eyebrow">GPF Journal Pro</div><h2 style="font-size:20px;margin-top:2px">${esc(proTease(tab))}</h2></div>
+    <ul class="guide" style="margin:0">${PRO_GET[tab].map(x => `<li>${x}</li>`).join('')}</ul>
     <a class="btn block" href="${PRO_ACC}/pricing?return=${back}">ดูราคา / สมัคร Pro</a>
-    <a class="btn sec block" href="${PRO_ACC}/?return=${back}">สมัครแล้ว เข้าสู่ระบบ</a></div>`;
+    <a class="btn sec block" href="${PRO_ACC}/?return=${back}">สมัครแล้ว เข้าสู่ระบบ</a>
+    <p class="note" style="margin:0">พอร์ต ประวัติ และการบันทึกของคุณใช้ได้ฟรีเหมือนเดิม ถ้า Pro หมดอายุ ข้อมูลของคุณไม่ถูกลบ</p></div>`;
+}
+// แถบแจ้งก่อนวันเริ่ม หรือหน้า Pro ของเมนูวางแผน · คืน true เมื่อทั้งเมนูเป็นของ Pro
+function proGate() {
+  const box = $('#proNote'), what = SA && PRO_WHAT[S.tab]; const soon = what && Date.now() < PRO_START, locked = SA && S.tab === 'plan' && !isPro();
+  box.hidden = !(soon || locked); box.innerHTML = '';
+  if (soon) box.innerHTML = `<div class="banner" style="display:block;margin-top:8px;background:var(--warn-soft)"><b>📢 ใช้ฟรีทุกส่วนถึง 31 ธ.ค. 2569</b><br>ตั้งแต่ 1 ม.ค. 2570 ${what} เป็นของสมาชิก Pro</div>`;
+  if (!locked) return false;
+  box.innerHTML = proCard('plan');
   for (const s of document.querySelectorAll('[data-view]')) s.hidden = true;
   $('#planSeg').hidden = true; document.documentElement.removeAttribute('data-resbar');
   return true;
@@ -954,10 +979,134 @@ function payCard() {
     <div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn" data-act="payrec" data-date="${p.date}">บันทึกเงินนำส่ง</button><button class="btn sec" data-act="payhide" data-date="${p.date}">ซ่อนรอบนี้</button></div>
     <button class="link" data-act="payrounds" data-n="${n === 2 ? 1 : 2}" style="align-self:flex-start;text-align:left">${n === 2 ? 'ฉันรับเงินเดือนเดือนละครั้งเดียว' : 'ฉันรับเงินเดือนเดือนละ 2 รอบ'}</button></div>`;
 }
+/* ---------- เริ่มใช้แบบเร็ว: ยอดเงิน + แผนที่ถือ (ยังไม่ต้องมี PDF) ---------- */
+// เก็บจำนวนหน่วยโดยประมาณไว้ในเครื่องนี้ ไม่ปนกับข้อมูลจาก PDF และเลิกใช้เองเมื่อมีข้อมูลจริง
+const quickGet = () => { if (T.length) return null; const q = store.get('quick', null); return q?.parts?.length ? q : null; };
+const quickVal = (q, t) => { let v = 0; for (const x of q.parts) { const n = navAt(x.plan, t); if (!n) return null; v += x.units * n.v; } return r2(v); };
+const quickPlans = () => PLANS.filter(p => NAV[p] && navAt(p, 1e9).t >= d2t(NAVDATES[NAVDATES.length - 1]) - 30);
+const navLastT = () => d2t(NAVDATES[NAVDATES.length - 1]);
+function quickRet(q, a) { const b = navLastT(), v0 = quickVal(q, a), v1 = quickVal(q, b); return v0 && v1 ? {gain: r2(v1 - v0), r: v1 / v0 - 1} : null; }
+function quickForm() {
+  if (!NAVDATES.length) return '';
+  const rows = S.quickRows ||= [{plan: '', w: 100}]; const multi = rows.length > 1; const sum = rows.reduce((s, r) => s + (+r.w || 0), 0);
+  return `<div class="card stack" id="quickForm" style="margin-top:8px"><div><div class="eyebrow">ลองดูใน 30 วินาที</div><h2 style="font-size:20px;margin-top:2px">พอร์ต กบข. ของคุณวันนี้ได้หรือเสียเท่าไร</h2></div>
+    <div class="field"><label for="qAmt">ยอดเงิน กบข. ตอนนี้ (บาท ประมาณก็ได้)</label><input class="inp num" id="qAmt" type="text" inputmode="decimal" autocomplete="off" placeholder="เช่น 500000" value="${esc(S.quickAmt || '')}"></div>
+    ${rows.map((r, i) => `<div class="field"><label for="qp${i}">${i ? `แผนที่ ${i + 1}` : 'แผนที่ถืออยู่'}</label><div class="row" style="gap:8px"><select class="inp" id="qp${i}" data-qp="${i}" style="flex:1;min-width:0"><option value="">เลือกแผน</option>${quickPlans().map(p => `<option value="${esc(p)}"${p === r.plan ? ' selected' : ''}>แผน${esc(p)}</option>`).join('')}</select>${multi ? `<input class="inp num" data-qw="${i}" type="number" min="0" max="100" inputmode="decimal" aria-label="สัดส่วนแผนที่ ${i + 1} (%)" style="width:76px;flex:none" value="${esc(r.w)}"><span>%</span>` : ''}</div></div>`).join('')}
+    <div class="row between">${rows.length < 4 ? '<button class="link" data-act="quickadd">+ ถือมากกว่า 1 แผน</button>' : '<span></span>'}${multi ? `<span class="note" id="qSum">รวม ${nf(sum, 0)}%</span>` : ''}</div>
+    <button class="btn block" data-act="quicksave">ดูพอร์ตของฉัน</button>
+    <p class="note" style="margin:0">ดูยอดและชื่อแผนได้ในแอป My GPF ตัวเลขเก็บในเครื่องนี้เท่านั้น</p></div>`;
+}
+function quickRead() { // เก็บค่าที่พิมพ์ไว้ ก่อนวาดหน้าใหม่
+  S.quickAmt = $('#qAmt')?.value || ''; document.querySelectorAll('[data-qp]').forEach(x => { S.quickRows[+x.dataset.qp].plan = x.value; }); document.querySelectorAll('[data-qw]').forEach(x => { S.quickRows[+x.dataset.qw].w = x.value; });
+}
+function quickSave() {
+  quickRead(); const amt = +String(S.quickAmt).replace(/[,\s฿]/g, ''); const rows = S.quickRows.filter(r => r.plan && (S.quickRows.length === 1 || +r.w > 0));
+  if (!(amt >= 1 && amt < 1e9)) { $('#qAmt')?.focus(); return toast('กรอกยอดเงินก่อน'); }
+  if (!rows.length) return toast('เลือกแผนที่ถืออยู่ก่อน');
+  if (new Set(rows.map(r => r.plan)).size !== rows.length) return toast('เลือกแผนซ้ำกัน');
+  const sum = S.quickRows.length === 1 ? 100 : rows.reduce((s, r) => s + +r.w, 0); if (Math.abs(sum - 100) > 0.01) return toast(`สัดส่วนรวมต้องเป็น 100% (ตอนนี้ ${nf(sum, 0)}%)`);
+  const navDate = NAVDATES[NAVDATES.length - 1];
+  store.set('quick', {amount: r2(amt), date: todayD(), navDate, parts: rows.map(r => { const w = S.quickRows.length === 1 ? 1 : +r.w / 100; return {plan: r.plan, units: r4(amt * w / navAt(r.plan, 1e9).v)}; })});
+  S.quickEdit = false; render(); window.scrollTo({top: 0});
+}
+function quickEdit() {
+  const q = store.get('quick', null); if (!q) return; const v = quickVal(q, navLastT()) || q.amount;
+  S.quickAmt = String(r2(v)); let left = 100; S.quickRows = q.parts.map((x, i) => { const w = i === q.parts.length - 1 ? r2(left) : Math.round(x.units * navAt(x.plan, 1e9).v / v * 100); left -= w; return {plan: x.plan, w}; });
+  S.quickEdit = true; render(); window.scrollTo({top: 0});
+}
+function renderQuick(el, q) {
+  const b = navLastT(), v = quickVal(q, b), age = d2t(todayD()) - d2t(q.date); const lr = fundPeriodRange('LAST'), last = quickRet(q, lr.a), since = quickRet(q, d2t(q.navDate));
+  const per = [['1M', '1 เดือน'], ['YTD', `ปี ${NAVDATES[NAVDATES.length - 1].slice(0, 4)}`], ['1Y', '1 ปี'], ['3Y', '3 ปี']].map(([k, l]) => { const a = fundPeriodRange(k).a; return {l, a, s: quickRet(q, a)}; }).filter(x => x.s);
+  el.innerHTML = `${installCard()}
+  <div class="card hero" style="margin-top:8px">
+    <div class="hero-top"><span class="eyebrow">มูลค่าพอร์ตโดยประมาณ</span><button class="link" data-act="quickedit">แก้ยอด / แผน</button></div>
+    <div class="big money"><span class="cur">฿</span>${HIDE ? '•••,•••' : nf(Math.floor(v), 0)}<small>${HIDE ? '' : '.' + nf(v, 2).split('.')[1]}</small></div>
+    <div class="row" style="flex-wrap:wrap;margin-top:8px">${last ? `<span class="delta ${cls(last.gain)}">${money(last.gain, 2, true)} · ${pct(last.r)}</span><span class="note">NAV ${thd(t2d(b))} เทียบ ${thd(t2d(lr.a))}</span>` : ''}</div>
+    ${q.navDate !== NAVDATES[NAVDATES.length - 1] && since ? `<p class="note" style="margin:8px 0 0">ตั้งแต่คุณกรอกยอดเมื่อ ${thd(q.date)}: <b class="${cls(since.gain)}">${money(since.gain, 2, true)} (${pct(since.r)})</b></p>` : ''}
+  </div>
+  ${age > 35 ? `<div class="banner info" style="margin-top:8px"><span>กรอกยอดไว้ ${age} วันแล้ว ยอดนี้ยังไม่รวมเงินนำส่งหลังจากนั้น</span><button class="btn ghost" data-act="quickedit" style="margin-left:auto;padding:0 4px;white-space:nowrap">อัปเดตยอด</button></div>` : ''}
+  <button class="btn sec block" data-act="share" style="margin-top:10px">📤 ทำภาพแชร์ (ไม่แสดงจำนวนเงิน)</button>
+  <div class="card stack" style="margin-top:12px;border:1.5px solid var(--accent)"><div><div class="eyebrow">ขั้นต่อไป</div><h3>อยากรู้กำไรจริง และการย้ายแผนที่ผ่านมาได้หรือเสียกี่บาท</h3></div>
+    <p class="note" style="margin:0">ตัวเลขด้านบนคิดจากยอดที่คุณกรอก ใส่ไฟล์ PDF ของปีล่าสุด 4 ไฟล์จาก My GPF แอปจะคำนวณหน่วยจริง เงินต้น และกำไรให้ ปีก่อนหน้าค่อยเพิ่มทีหลังได้ ไฟล์อ่านในเครื่องคุณ ไม่ส่งไปที่ไหน</p>
+    <button class="btn block" data-act="import">นำเข้า PDF</button><button class="btn ghost block" data-act="guide" data-gtab="gpf">📄 ดูวิธีโหลดไฟล์แบบมีรูป</button></div>
+  <div class="sec-h"><h2>ถ้าถือสัดส่วนนี้มาตลอด</h2></div>
+  <div class="periods">${per.map(x => `<div class="period"><span class="k"><span>${x.l}</span></span><span class="v ${cls(x.s.gain)}">${money(x.s.gain, 0, true)}</span><span class="p ${cls(x.s.gain)}">${pct(x.s.r)}</span><span class="s">ตั้งแต่ ${thd(t2d(x.a))}</span></div>`).join('')}</div>
+  <p class="note">คิดจากจำนวนหน่วยวันนี้คูณ NAV ย้อนหลัง ไม่ใช่กำไรจริงของคุณ เพราะยังไม่รู้เงินนำส่งและแผนที่เคยถือ ผลตอบแทนในอดีตไม่รับประกันอนาคต</p>
+  <div class="sec-h"><h2>แผนที่ถืออยู่</h2><span class="note">${q.parts.length} แผน</span></div>
+  <div class="card">${q.parts.map((x, i) => { const n = navAt(x.plan, b), pv = r2(x.units * n.v); return `<div class="hold"><div class="n">${q.parts.length > 1 ? `<span class="dot" style="background:var(--s${i % 8 + 1})"></span>` : ''}แผน${esc(x.plan)}</div><div class="r"><b>${money(pv)}</b></div><div class="sub mono">≈ ${nf(x.units, 4)} หน่วย × ${nf(n.v, 4)}</div><div class="r sub">${(pv / v * 100).toFixed(1)}%</div></div>`; }).join('')}</div>`;
+}
+
+/* ---------- ภาพแชร์ผลงาน: แสดงเฉพาะ % ไม่มีจำนวนเงิน ---------- */
+const SHARE_URL = 'https://gpf-journal.mathaday.app';
+function shareStats() {
+  const out = []; const q = quickGet();
+  if (q) {
+    const b = navLastT(); const v = quickVal(q, b);
+    const mix = q.parts.map(x => ({p: x.plan, w: x.units * navAt(x.plan, b).v / v}));
+    for (const [k, l] of [['YTD', `ปี ${t2d(b).slice(0, 4)}`], ['1Y', '1 ปีที่ผ่านมา'], ['1M', '1 เดือนที่ผ่านมา']]) { const s = quickRet(q, fundPeriodRange(k).a); if (s) out.push({k, chip: l, title: 'แผน กบข. ที่ฉันถือ', period: l, r: s.r, sub: 'ผลตอบแทนของสัดส่วนแผนที่ถืออยู่'}); }
+    return {list: out, mix, date: t2d(b)};
+  }
+  if (!SERIES.length) return {list: [], mix: []};
+  const end = SERIES[SERIES.length - 1], t = end.t, st = periodStats(t), v = valueAt(t);
+  const mix = Object.entries(v.parts).map(([p, o]) => ({p, w: o.value / v.value}));
+  if (st.ytd?.r != null) out.push({k: 'ytd', chip: st.ytd.label, title: 'พอร์ต กบข. ของฉัน', period: st.ytd.label, r: st.ytd.r, sub: 'ผลตอบแทน ไม่นับเงินนำส่ง'});
+  const y1 = prevPoint(t, 365); if (y1 && t - y1.t < 400) { const d = dietz(y1.t, t); if (d.r != null) out.push({k: '1y', chip: '1 ปี', title: 'พอร์ต กบข. ของฉัน', period: '1 ปีที่ผ่านมา', r: d.r, sub: 'ผลตอบแทน ไม่นับเงินนำส่ง'}); }
+  if (st.all.irr != null && t - SERIES[0].t >= 365) out.push({k: 'irr', chip: 'เฉลี่ยต่อปี', title: 'พอร์ต กบข. ของฉัน', period: `ตั้งแต่ ${thd(SERIES[0].date)}`, r: st.all.irr, sub: 'ผลตอบแทนเฉลี่ยต่อปี (IRR)'});
+  // ทบต้นผลของการย้ายแผนทีละครั้ง: เงินก้อนที่ย้าย เทียบกับถ้าอยู่แผนเดิมจนจบช่วงนั้น
+  const ef = eras().filter(e => e.effect && e.effect.oldV > 0 && e.effect.newV > 0);
+  if (ef.length) out.push({k: 'switch', chip: 'ผลการย้ายแผน', title: 'ย้ายแผน กบข. มาแล้ว', period: `${ef.length} ครั้ง`, r: ef.reduce((m, e) => m * e.effect.newV / e.effect.oldV, 1) - 1, sub: `เทียบกับถ้าอยู่แผนเดิมในแต่ละช่วง${ef.some(e => e.effect.approx) ? ' (โดยประมาณ)' : ''}`});
+  return {list: out, mix, date: end.date};
+}
+let SHARE = null; // {k, plans, file}
+async function drawShare() {
+  const c = $('#shareCv'); if (!c) return; const D = shareStats(); const s = D.list.find(x => x.k === SHARE.k) || D.list[0]; if (!s) return; SHARE.file = null;
+  const W = 1080, H = 1350, P = 84, DF = '"Bai Jamjuree","IBM Plex Sans Thai",sans-serif', BF = '"IBM Plex Sans Thai",sans-serif';
+  try { await Promise.all([`700 200px ${DF}`, `600 48px ${DF}`, `500 34px ${BF}`].map(f => document.fonts.load(f, 'กบข 0123%'))); } catch {}
+  const qr = await qrModules(SHARE_URL).catch(() => null); if (!c.isConnected) return;
+  c.width = W; c.height = H; const g = c.getContext('2d'); const up = s.r >= 0;
+  const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#16213A'); bg.addColorStop(1, '#0B1019'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  const glow = g.createRadialGradient(W * .78, 330, 0, W * .78, 330, 620); glow.addColorStop(0, up ? 'rgba(51,196,116,.22)' : 'rgba(255,110,110,.18)'); glow.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = glow; g.fillRect(0, 0, W, H);
+  const txt = (t, x, y, size, color, o = {}) => { let z = size; const font = () => { g.font = `${o.w || 500} ${z}px ${o.d ? DF : BF}`; }; font(); while (o.max && g.measureText(t).width > o.max && z > 18) { z -= 2; font(); } g.fillStyle = color; g.textAlign = o.a || 'left'; g.textBaseline = 'alphabetic'; g.fillText(t, x, y); };
+  txt('GPF Journal', P, 130, 40, '#8DA5FF', {w: 700, d: 1}); txt(`ข้อมูล ณ ${thd(D.date)}`, W - P, 130, 32, '#8F9BB0', {a: 'right'});
+  txt(s.title, P, 270, 56, '#E7EBF2', {w: 600, d: 1, max: W - P * 2}); txt(s.period, P, 345, 46, '#B1BACA', {max: W - P * 2});
+  txt(pct(s.r), P - 6, 560, 210, up ? '#33C474' : '#FF6E6E', {w: 700, d: 1, max: W - P * 2}); txt(s.sub, P, 630, 36, '#B1BACA', {max: W - P * 2});
+  if (SHARE.plans && D.mix.length) {
+    const CL = ['#3987e5', '#d95926', '#199e70', '#c98500']; const m = [...D.mix].sort((a, b) => b.w - a.w); const show = m.slice(0, m.length > 4 ? 3 : 4); if (m.length > 4) show.push({p: null, n: m.length - 3, w: m.slice(3).reduce((a, x) => a + x.w, 0)});
+    txt('แผนที่ถืออยู่ตอนนี้', P, 745, 34, '#8F9BB0'); let x = P; const bw = W - P * 2;
+    show.forEach((o, i) => { const w = bw * o.w; g.fillStyle = CL[i]; g.fillRect(x, 772, Math.max(2, w - (i < show.length - 1 ? 4 : 0)), 18); x += w; });
+    show.forEach((o, i) => { const y = 850 + i * 54; g.fillStyle = CL[i]; g.beginPath(); g.arc(P + 11, y - 12, 11, 0, 7); g.fill(); txt(o.p ? 'แผน' + o.p : `อีก ${o.n} แผน`, P + 40, y, 38, '#E7EBF2', {max: bw - 190}); txt(`${Math.round(o.w * 100)}%`, W - P, y, 38, '#E7EBF2', {a: 'right', w: 600}); });
+  }
+  g.fillStyle = '#263044'; g.fillRect(P, 1082, W - P * 2, 2);
+  if (qr) { const n = qr.getModuleCount(), cell = Math.floor(148 / n), q0 = W - P - n * cell - 12, q1 = 1116; g.fillStyle = '#fff'; g.fillRect(q0 - 12, q1 - 12, n * cell + 24, n * cell + 24); g.fillStyle = '#0B1019'; for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (qr.isDark(r, k)) g.fillRect(q0 + k * cell, q1 + r * cell, cell, cell); }
+  txt('ดูพอร์ต กบข. ของคุณเองได้ฟรี', P, 1158, 42, '#E7EBF2', {w: 600, d: 1, max: 660}); txt('gpf-journal.mathaday.app', P, 1216, 36, '#8DA5FF', {max: 660});
+  txt('ไม่ใช่แอปทางการของ กบข. · ผลตอบแทนในอดีตไม่รับประกันอนาคต', P, 1306, 26, '#7F8A9D', {max: W - P * 2});
+  const blob = await new Promise(r => c.toBlob(r, 'image/png')); SHARE.file = new File([blob], 'gpf-journal.png', {type: 'image/png'}); SHARE.text = `${s.title} ${s.period} ${pct(s.r)}\nดูพอร์ต กบข. ของคุณเองได้ฟรีที่ ${SHARE_URL}`;
+  const bt = $('#shareGo'); if (bt) { bt.disabled = false; $('#shareSave').disabled = false; }
+}
+function sheetShare(k) {
+  const D = shareStats(); if (!D.list.length) return toast('ยังไม่มีผลตอบแทนให้แชร์');
+  SHARE = {k: D.list.some(x => x.k === k) ? k : D.list[0].k, plans: store.get('sharePlans', true), file: null};
+  openSheet('ทำภาพแชร์', `<div class="stack">
+    <div class="chips">${D.list.map(x => `<button class="chip" data-sk="${x.k}" aria-pressed="${x.k === SHARE.k}">${esc(x.chip)}</button>`).join('')}</div>
+    <canvas id="shareCv" role="img" aria-label="ตัวอย่างภาพแชร์" style="display:block;width:100%;max-width:340px;aspect-ratio:4/5;margin:0 auto;border-radius:14px;background:#0B1019"></canvas>
+    <label class="row" style="gap:8px"><input type="checkbox" id="sharePl"${SHARE.plans ? ' checked' : ''}> แสดงชื่อแผนและสัดส่วน</label>
+    <p class="note" style="margin:0">ภาพแสดงเฉพาะ % ไม่มีจำนวนเงิน ชื่อ หรือเลขสมาชิก</p>
+    <button class="btn block" id="shareGo" disabled>แชร์</button><button class="btn sec block" id="shareSave" disabled>บันทึกรูป</button></div>`, b => {
+    const go = () => drawShare().catch(e => { console.warn(e); toast('สร้างภาพไม่สำเร็จ'); });
+    b.querySelectorAll('[data-sk]').forEach(x => x.addEventListener('click', () => { SHARE.k = x.dataset.sk; b.querySelectorAll('[data-sk]').forEach(y => y.setAttribute('aria-pressed', y === x)); go(); }));
+    $('#sharePl').addEventListener('change', e => { SHARE.plans = e.target.checked; store.set('sharePlans', SHARE.plans); go(); });
+    const save = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(SHARE.file); a.download = SHARE.file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('บันทึกรูปแล้ว'); };
+    $('#shareSave').addEventListener('click', () => SHARE.file && save());
+    $('#shareGo').addEventListener('click', async () => { if (!SHARE.file) return; if (!navigator.canShare?.({files: [SHARE.file]})) return save(); try { await navigator.share({files: [SHARE.file], text: SHARE.text}); } catch (e) { if (e?.name !== 'AbortError') save(); } });
+    go();
+  });
+}
+
 function emptyPortfolio(el) {
   if (S.mode === 'loading') { el.innerHTML = `<div class="card stack" style="margin-top:8px"><div class="skel" style="width:40%"></div><div class="skel" style="height:40px;width:70%"></div><div class="skel"></div><div class="skel" style="width:80%"></div><p class="note" style="margin:0">กำลังโหลดพอร์ตของคุณ…</p></div>`; return true; }
   if (T.length) return false;
-  if (SA) { el.innerHTML = installCard() + onboarding(); return true; }
+  if (SA) { const q = quickGet(), home = el.id === 'v-home'; if (q && home && !S.quickEdit) { renderQuick(el, q); return true; }
+    el.innerHTML = (home ? quickForm() : '') + installCard() + (S.quickEdit && home ? '<button class="btn ghost block" data-act="quickcancel">ยกเลิก</button><button class="btn ghost block" data-act="quickclear" style="color:var(--down)">ลบยอดที่กรอกไว้</button>' : onboarding()); return true; }
   el.innerHTML = `<div class="card empty" style="margin-top:8px"><h3>ยังไม่มีข้อมูลพอร์ต</h3><p class="note">นำเข้าไฟล์ PDF ใบแจ้งยอดจากแอป My GPF (ตามแผนการลงทุน, ตามประเภทเงิน และสรุปยอด) แล้วแอปจะคำนวณหน่วย มูลค่า และกำไรให้ทั้งหมด${S.mode === 'local' ? '<br><br>ตอนนี้เปิดหน้านี้นอกแอป Claude จึงอ่านข้อมูลที่บันทึกไว้ไม่ได้ เปิดลิงก์นี้ในแอป Claude เพื่อดูพอร์ตของคุณ' : ''}</p><button class="btn" data-act="import">นำเข้า PDF</button></div>`;
   return true;
 }
@@ -1000,10 +1149,10 @@ function checklistCard(force) {
     ${it.map(x => `<div class="li"><div class="ic"><span class="pill ${ic[x.st][1]}" style="padding:2px 7px">${ic[x.st][0]}</span></div><div class="body"><div class="t">${esc(x.t)}</div><div class="s">${esc(x.d)}</div></div>${x.act ? `<button class="btn ghost" data-act="${x.act}" style="padding:0 2px;white-space:nowrap">${x.btn}</button>` : ''}</div>`).join('')}</div>`;
 }
 function onboarding() {
-  return `<div class="card stack" style="margin-top:8px"><div><div class="eyebrow">เริ่มใช้ GPF Journal</div><h2 style="font-size:20px;margin-top:2px">ติดตามเงิน กบข. ของคุณเองใน 3 ขั้นตอน</h2></div>
+  return `<div class="card stack" style="margin-top:8px"><div><div class="eyebrow">ตัวเลขจริงจาก My GPF</div><h2 style="font-size:20px;margin-top:2px">รู้กำไรจริง และผลของการย้ายแผนทุกครั้ง ใน 3 ขั้นตอน</h2></div>
   ${ENV.standalone() || !ENV.mobile ? inappWarn() : ''}
   <div class="stack" style="gap:8px"><button class="btn block" data-act="guide" data-gtab="install" style="font-size:16px;padding:13px">📲 วิธีติดตั้งแอปบนมือถือ</button><button class="btn block" data-act="guide" data-gtab="gpf" style="font-size:16px;padding:13px">📄 วิธีโหลดไฟล์จาก My GPF (มีรูปประกอบ)</button></div>
-  <div class="li"><div class="ic sw">1</div><div class="body"><div class="t">ดาวน์โหลด PDF จากแอป My GPF</div><div class="s">ปีละ 4 ไฟล์ 5 ปี รวม 20 ไฟล์ <a href="#" data-act="guide" data-gtab="gpf">ดูวิธีแบบมีรูป</a></div><details><summary class="note" style="cursor:pointer">ดูขั้นตอนแบบย่อ</summary>${DL_GUIDE}</details><div class="s" hidden>เมนูใบแจ้งยอด เลือก "รายการเคลื่อนไหวในบัญชี ตามแผนการลงทุน" ย้อนหลังเท่าที่แอปให้ (ปกติ 5 ปี) แอปจะคำนวณยอดยกมาของเงินก่อนหน้านั้นให้เอง จะเพิ่ม "ตามประเภทเงิน" และ "สรุปยอดเงินสมาชิก" ด้วยก็ได้</div></div></div>
+  <div class="li"><div class="ic sw">1</div><div class="body"><div class="t">ดาวน์โหลด PDF จากแอป My GPF</div><div class="s">เริ่มจากปีล่าสุด 4 ไฟล์ก่อนได้ ครบ 5 ปี (20 ไฟล์) จะเห็นประวัติย้อนหลังทั้งหมด <a href="#" data-act="guide" data-gtab="gpf">ดูวิธีแบบมีรูป</a></div><details><summary class="note" style="cursor:pointer">ดูขั้นตอนแบบย่อ</summary>${DL_GUIDE}</details><div class="s" hidden>เมนูใบแจ้งยอด เลือก "รายการเคลื่อนไหวในบัญชี ตามแผนการลงทุน" ย้อนหลังเท่าที่แอปให้ (ปกติ 5 ปี) แอปจะคำนวณยอดยกมาของเงินก่อนหน้านั้นให้เอง จะเพิ่ม "ตามประเภทเงิน" และ "สรุปยอดเงินสมาชิก" ด้วยก็ได้</div></div></div>
   <div class="li"><div class="ic sw">2</div><div class="body"><div class="t">กดนำเข้า PDF แล้วเลือกทุกไฟล์พร้อมกัน</div><div class="s">แอปอ่านไฟล์ในเครื่องคุณเอง ไม่ส่งข้อมูลไปที่ไหน</div></div></div>
   <div class="li"><div class="ic sw">3</div><div class="body"><div class="t">ทุกเดือนบันทึกเงินนำส่ง หรือปีละครั้งนำเข้า PDF ปีใหม่</div><div class="s">NAV อัปเดตให้อัตโนมัติ กดสำรองข้อมูลเก็บไว้เป็นระยะ</div></div></div>
   <div class="verdict"><b>หลังนำเข้าแล้ว ข้อมูลที่ช่วยให้ตัวเลขแม่นยำสมบูรณ์</b><ul class="guide" style="margin-top:6px">
@@ -1160,6 +1309,7 @@ function renderHome() {
       <div><div class="k">ต่อปี (IRR${st.all.irrSince ? ' ตั้งแต่ ' + thd(st.all.irrSince) : ''})</div><div class="v ${cls(st.all.irr || 0)}">${pct(st.all.irr)}</div></div>
     </div>
   </div>
+  <button class="btn sec block" data-act="share" style="margin-top:10px">📤 ทำภาพแชร์ผลงาน (ไม่แสดงจำนวนเงิน)</button>
   ${checklistCard(false)}
   <div class="sec-h"><h2>ผลตอบแทนตามช่วงเวลา</h2><button class="link" data-act="explain">วิธีคิด</button></div>
   <div class="periods">${['week', 'month', 'ytd', 'all'].filter(k => st[k]).map(k => { const s = st[k]; return `<button class="period" data-explain="${k}"><span class="k"><span>${s.label}</span><span>›</span></span><span class="v ${cls(s.gain)}">${money(s.gain, 2, true)}</span><span class="p ${cls(s.gain)}">${pct(s.r)}</span><span class="s">${k === 'all' ? 'จากเงินต้น ' + money(s.C, 0) : 'เทียบ ' + thd(s.since)}${s.C && k !== 'all' ? ' · นำส่ง ' + money(s.C, 0) : ''}</span></button>`; }).join('')}</div>
@@ -1289,6 +1439,7 @@ function historyEras() {
     <div class="row between note"><span>${thd(t2d(E[0].b))}</span><span>${thd(t2d(E[E.length - 1].e))}</span></div>
     ${decisions.length ? `<div class="verdict ${net >= 0 ? 'good' : 'bad'}" style="margin-top:12px">รวมผลจากการตัดสินใจย้ายแผนทั้ง ${decisions.length} ครั้ง: <b class="${cls(net)}">${money(net, 2, true)}</b> เทียบกับถ้าถือแผนเดิมต่อไปในแต่ละช่วง${best ? `<br>ช่วงที่ทำผลตอบแทนต่อปีดีที่สุด: ช่วงที่ ${best.i + 1} (${esc(Object.keys(best.mix).map(sh).join(' + '))}) ${pct(best.irr)} ต่อปี` : ''}</div>` : ''}
   </div>
+  ${decisions.length ? '<button class="btn sec block" data-act="share" data-k="switch">📤 ทำภาพแชร์ผลการย้ายแผน</button>' : ''}
   ${E.slice().reverse().map(e => `<div class="card era" id="era-${e.i}" style="--c:${eraColor(e.i)}">
     <div class="head"><div style="min-width:0"><div class="eyebrow">ช่วงที่ ${e.i + 1}${e.isLast ? ' · ปัจจุบัน' : ''}</div><h3>${Object.entries(e.mix).sort((a, b) => b[1] - a[1]).map(([p, w]) => `แผน${esc(p)}${Object.keys(e.mix).length > 1 ? ` <span class="muted">${Math.round(w * 100)}%</span>` : ''}`).join('<br>')}</h3></div>
       <div style="text-align:right;white-space:nowrap"><div class="${cls(e.gain)}" style="font-weight:700;font-family:var(--f-display);font-size:18px">${money(e.gain, 2, true)}</div><div class="${cls(e.gain)} num" style="font-size:13px;font-weight:600">${pct(e.r)}</div></div></div>
@@ -1377,7 +1528,7 @@ function fundRanks(k) {
     const r = planReturn(p, a, b); if (r) { const ann = ['3Y', '5Y'].includes(k); const yrs = (r.e.t - r.s.t) / 365.25; out.push({p, r: ann ? Math.pow(1 + r.r, 1 / yrs) - 1 : r.r, tot: r.r, s: r.s, e: r.e, ann, late: r.late}); } }
   return out.sort((x, y) => y.r - x.r);
 }
-function heldPlans() { const h = holdingsAt(SERIES.length ? SERIES[SERIES.length - 1].t : 1e9); return Object.keys(h); }
+function heldPlans() { const q = quickGet(); if (q) return q.parts.map(x => x.plan); const h = holdingsAt(SERIES.length ? SERIES[SERIES.length - 1].t : 1e9); return Object.keys(h); }
 function navInterp(p, t) {
   const a = NAV[p]; if (!a || !a.length) return null;
   let lo = null, hi = null; for (const n of a) { if (n.t <= t) lo = n; else { hi = n; break; } }
@@ -1405,6 +1556,7 @@ function planMetrics() {
     out.push({p, nav: navAt(p, 1e9).v, r, risk, mdd, score: risk && base != null && risk.sd > 0.004 ? base / risk.sd : null}); }
   return out;
 }
+const FREE_SORTS = ['YTD', '1M', 'LAST'];
 const SORTS = [['fit', 'เหมาะกับระยะเวลา'], ['1Y', '1 ปี'], ['3Y', '3 ปี/ปี'], ['5Y', '5 ปี/ปี'], ['YTD', 'ต้นปี'], ['3M', '3 เดือน'], ['1M', '1 เดือน'], ['LAST', 'ล่าสุด'], ['score', 'คุ้มความเสี่ยง'], ['risk', 'ผันผวนต่ำ']];
 function sortVal(m, k) { if (k === 'fit') { const h = horizon(); if (!h || !m.risk) return null; const b = bandFor(h); return m.risk.sd <= b.max + 0.002 && m.risk.sd >= b.min - 0.002 ? 10 + (m.score ?? 0) : (m.score ?? 0) - 10; } if (k === 'score') return m.score; if (k === 'risk') return m.risk ? -m.risk.sd : null; return m.r[k]?.r ?? null; }
 function curYearBE() { return new Date().getFullYear() + 543; }
@@ -1894,7 +2046,7 @@ function renderOverview() {
 function renderFunds() {
   const el = $('#v-funds'); const held = heldPlans();
   if (!S.fundSel) { S.fundSel = [...new Set([...held, 'หุ้นต่างประเทศ', 'ทองคำ', 'หุ้นไทย'])].slice(0, 4); }
-  S.fundSort ||= '1Y'; S.simWin ||= '1Y';
+  S.fundSort ||= '1Y'; S.simWin ||= '1Y'; const pro = isPro(); if (!pro && !FREE_SORTS.includes(S.fundSort)) S.fundSort = 'YTD';
   const M = planMetrics(); const lastD = NAVDATES[NAVDATES.length - 1];
   const sorted = [...M].sort((x, y) => { const a = sortVal(x, S.fundSort), b = sortVal(y, S.fundSort); return (b ?? -1e9) - (a ?? -1e9); });
   const pc = (o, dp = 1) => o ? `<span class="${cls(o.r)}">${pct(o.r, dp)}${o.late ? '*' : ''}</span>` : '<span class="muted">—</span>';
@@ -1902,20 +2054,20 @@ function renderFunds() {
   const hz = horizon(); const band = hz ? bandFor(hz) : null; const fitP = m => band && m.risk && m.risk.sd <= band.max + 0.002 && m.risk.sd >= band.min - 0.002;
   el.innerHTML = `<div class="sec-h" style="margin-top:12px"><h2>ตารางเปรียบเทียบ ${M.length} แผน</h2><span class="note">NAV ${thd(lastD)}</span></div>
   <div class="card stack">
-    <div><div class="eyebrow" style="margin-bottom:6px">จัดอันดับตาม</div><div class="chips">${SORTS.map(([k, l]) => `<button class="chip" data-fsort="${k}" aria-pressed="${S.fundSort === k}">${l}</button>`).join('')}</div></div>
-    <div class="tbl-wrap"><table class="score"><thead><tr><th>#&nbsp; แผน</th>${[['LAST', 'ล่าสุด'], ['1M', '1 ด.'], ['3M', '3 ด.'], ['YTD', 'ต้นปี'], ['1Y', '1 ปี'], ['3Y', '3 ปี/ปี'], ['5Y', '5 ปี/ปี'], ['risk', 'ผันผวน/ปี'], ['mdd', 'ลดลงสูงสุด'], ['worst', 'ไตรมาสแย่สุด'], ['score', 'คุ้มเสี่ยง'], ['nav', 'NAV']].map(([k, l]) => `<th ${['mdd', 'worst', 'nav'].includes(k) ? '' : `data-fsort="${k}" style="cursor:pointer"`} class="${S.fundSort === k ? 'on' : ''}">${l}${S.fundSort === k ? ' ▾' : ''}</th>`).join('')}</tr></thead><tbody>
-    ${sorted.map((m, i) => { const v = sortVal(m, colK); return `<tr class="${held.includes(m.p) ? 'mine' : ''}"><td class="l"><span class="rk">${v == null ? '–' : i + 1}</span>${esc(sh(m.p))}${held.includes(m.p) ? ' <span class="pill acc">ถือ</span>' : ''}${fitP(m) ? ' <span class="pill ok" title="ความผันผวนอยู่ในระดับที่เหมาะกับระยะเวลาก่อนเกษียณ">เหมาะ</span>' : ''}${v != null && !['risk', 'fit'].includes(colK) ? `<div class="mbar"><span style="${v >= 0 ? 'left:50%' : `right:50%`};width:${Math.abs(v) / maxAbs * 50}%;background:${v >= 0 ? 'var(--up)' : 'var(--down)'}"></span></div>` : ''}</td>
-      ${['LAST', '1M', '3M', 'YTD', '1Y', '3Y', '5Y'].map(k => `<td class="${S.fundSort === k ? 'on' : ''}">${pc(m.r[k], k === 'LAST' ? 2 : 1)}</td>`).join('')}
-      <td class="${S.fundSort === 'risk' ? 'on' : ''}">${m.risk ? nf(m.risk.sd * 100, 1) + '%' : '—'}</td><td class="down">${m.mdd != null ? pct(m.mdd, 1) : '—'}</td><td class="down">${m.risk ? pct(m.risk.worst, 1) : '—'}</td>
-      <td class="${S.fundSort === 'score' ? 'on' : ''}">${m.score != null ? nf(m.score, 2) : '—'}</td><td class="mono">${nf(m.nav, 4)}</td></tr>`; }).join('')}
+    <div><div class="eyebrow" style="margin-bottom:6px">จัดอันดับตาม</div><div class="chips">${SORTS.filter(x => pro || FREE_SORTS.includes(x[0])).map(([k, l]) => `<button class="chip" data-fsort="${k}" aria-pressed="${S.fundSort === k}">${l}</button>`).join('')}</div></div>
+    <div class="tbl-wrap"><table class="score"><thead><tr><th>#&nbsp; แผน</th>${[['LAST', 'ล่าสุด'], ['1M', '1 ด.'], ['3M', '3 ด.'], ['YTD', 'ต้นปี'], ['1Y', '1 ปี'], ['3Y', '3 ปี/ปี'], ['5Y', '5 ปี/ปี'], ['risk', 'ผันผวน/ปี'], ['mdd', 'ลดลงสูงสุด'], ['worst', 'ไตรมาสแย่สุด'], ['score', 'คุ้มเสี่ยง'], ['nav', 'NAV']].filter(x => pro || x[0] === 'nav' || FREE_SORTS.includes(x[0])).map(([k, l]) => `<th ${['mdd', 'worst', 'nav'].includes(k) ? '' : `data-fsort="${k}" style="cursor:pointer"`} class="${S.fundSort === k ? 'on' : ''}">${l}${S.fundSort === k ? ' ▾' : ''}</th>`).join('')}</tr></thead><tbody>
+    ${sorted.map((m, i) => { const v = sortVal(m, colK); return `<tr class="${held.includes(m.p) ? 'mine' : ''}"><td class="l"><span class="rk">${v == null ? '–' : i + 1}</span>${esc(sh(m.p))}${held.includes(m.p) ? ' <span class="pill acc">ถือ</span>' : ''}${pro && fitP(m) ? ' <span class="pill ok" title="ความผันผวนอยู่ในระดับที่เหมาะกับระยะเวลาก่อนเกษียณ">เหมาะ</span>' : ''}${v != null && !['risk', 'fit'].includes(colK) ? `<div class="mbar"><span style="${v >= 0 ? 'left:50%' : `right:50%`};width:${Math.abs(v) / maxAbs * 50}%;background:${v >= 0 ? 'var(--up)' : 'var(--down)'}"></span></div>` : ''}</td>
+      ${['LAST', '1M', '3M', 'YTD', '1Y', '3Y', '5Y'].filter(k => pro || FREE_SORTS.includes(k)).map(k => `<td class="${S.fundSort === k ? 'on' : ''}">${pc(m.r[k], k === 'LAST' ? 2 : 1)}</td>`).join('')}
+      ${pro ? `<td class="${S.fundSort === 'risk' ? 'on' : ''}">${m.risk ? nf(m.risk.sd * 100, 1) + '%' : '—'}</td><td class="down">${m.mdd != null ? pct(m.mdd, 1) : '—'}</td><td class="down">${m.risk ? pct(m.risk.worst, 1) : '—'}</td>
+      <td class="${S.fundSort === 'score' ? 'on' : ''}">${m.score != null ? nf(m.score, 2) : '—'}</td>` : ""}<td class="mono">${nf(m.nav, 4)}</td></tr>`; }).join('')}
     </tbody></table></div>
-    <details><summary class="note" style="cursor:pointer">อ่านตารางนี้อย่างไร</summary><div class="note" style="margin-top:6px;line-height:1.7">
+    ${pro ? '' : `<p class="note" style="margin:0">ล่าสุด เทียบ NAV ${thd(NAVDATES[NAVDATES.length - 2])} → ${thd(lastD)} · ผลตอบแทนในอดีตไม่รับประกันอนาคต</p>`}<details${pro ? '' : ' hidden'}><summary class="note" style="cursor:pointer">อ่านตารางนี้อย่างไร</summary><div class="note" style="margin-top:6px;line-height:1.7">
       • <b>3 ปี/ปี, 5 ปี/ปี</b> ผลตอบแทนเฉลี่ยต่อปีแบบทบต้น · * แผนเริ่มมีข้อมูลหลังต้นช่วง นับจากวันแรกที่มี<br>
       • <b>ผันผวน/ปี</b> ยิ่งสูงยิ่งขึ้นลงแรง (คิดจาก NAV สิ้นไตรมาส 5 ปี) · <b>ลดลงสูงสุด</b> จากจุดสูงสุดลงไปต่ำสุดใน 5 ปี · <b>ไตรมาสแย่สุด</b> 3 เดือนที่ลงหนักที่สุด<br>
       • <b>คุ้มเสี่ยง</b> = (ผลตอบแทน 3 ปี/ปี − แผนเงินฝากระยะสั้น) ÷ ผันผวน ยิ่งสูงยิ่งได้ผลตอบแทนส่วนเกินต่อความผันผวน 1 หน่วยมาก ถ้าแผนไม่ถึง 3 ปีใช้ 1 ปีแทน<br>
       • ล่าสุด เทียบ NAV ${thd(NAVDATES[NAVDATES.length - 2])} → ${thd(lastD)} · ช่วงอื่นใช้ NAV ใกล้วันที่สุดที่มี</div></details>
   </div>
-  ${simCard(held)}
+  ${pro ? `${simCard(held)}
   <div class="sec-h"><h2>ผลตอบแทนเทียบความเสี่ยง</h2><span class="note">ช่วงเดียวกันทั้งสองแกน</span></div>
   <div class="card stack"><div class="seg" role="group" aria-label="ช่วงผลตอบแทนเทียบความเสี่ยง">${[['1Y', '1 ปี'], ['3Y', '3 ปี'], ['5Y', '5 ปี']].map(([k, l]) => `<button data-rrwin="${k}" aria-pressed="${(S.rrWin || '3Y') === k}">${l}</button>`).join('')}</div><div id="rrChart"></div><p class="note" style="margin:0">มุมซ้ายบนดีที่สุด (ผลตอบแทนสูง ผันผวนต่ำ) · ${{'1Y': 'ผลตอบแทน 1 ปี · ผันผวนจาก NAV รายเดือน 12 เดือน', '3Y': 'ผลตอบแทนเฉลี่ยต่อปี 3 ปี · ผันผวนจาก NAV สิ้นไตรมาส 3 ปี', '5Y': 'ผลตอบแทนเฉลี่ยต่อปี 5 ปี · ผันผวนจาก NAV สิ้นไตรมาส 5 ปี'}[S.rrWin || '3Y']} · วงกลมโปร่ง = แผนมีข้อมูลไม่ครบช่วง ใช้ตั้งแต่วันแรกที่มี</p></div>
   <div class="sec-h"><h2>เทียบการเติบโต</h2><span class="note">เลือกได้สูงสุด 6 แผน</span></div>
@@ -1924,8 +2076,8 @@ function renderFunds() {
     <div class="chips">${PLANS.filter(p => NAV[p]).map(p => { const i = S.fundSel.indexOf(p); return `<button class="chip" data-fsel="${esc(p)}" aria-pressed="${i >= 0}">${i >= 0 ? `<span class="dot" style="margin:0;background:${slotColor(p)}"></span>` : ''}${esc(sh(p))}</button>`; }).join('')}</div>
     <div id="fChart"></div><div class="legend" id="fLegend"></div>
   </div>
-  <p class="note">ข้อมูลย้อนหลังช่วยให้เห็นลักษณะของแต่ละแผน ไม่ได้บอกผลตอบแทนในอนาคต การเปลี่ยนแผนควรดูระยะเวลาก่อนเกษียณและความเสี่ยงที่รับได้ประกอบ</p>`;
-  drawFundChart(); drawRR(M, held, band);
+  <p class="note">ข้อมูลย้อนหลังช่วยให้เห็นลักษณะของแต่ละแผน ไม่ได้บอกผลตอบแทนในอนาคต การเปลี่ยนแผนควรดูระยะเวลาก่อนเกษียณและความเสี่ยงที่รับได้ประกอบ</p>` : proCard('funds')}`;
+  if (pro) { drawFundChart(); drawRR(M, held, band); }
 }
 function simCard(held) {
   if (!T.length) return `<div class="card" style="margin-top:12px"><h3>ถ้าใช้แผนอื่น จะได้เท่าไร</h3><p class="note" style="margin:4px 0 0">นำเข้า PDF ก่อน แล้วแอปจะจำลองให้ว่าถ้าเงินของคุณอยู่ในแต่ละแผน จะมีมูลค่าเท่าไรเทียบกับของจริง</p></div>`;
@@ -1993,21 +2145,21 @@ function renderNews() {
   const el = $('#v-news'); const held = heldPlans(); const lastD = NAVDATES[NAVDATES.length - 1];
   const items = [...S.news].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   const mine = items.filter(n => (n.plans || []).some(p => held.includes(p)));
-  const list = S.newsFilter === 'mine' && mine.length ? mine : items;
+  const pro = isPro(); const list = pro && S.newsFilter === 'mine' && mine.length ? mine : items;
   const r1m = fundRanks('1M');
   const LEAN = {up: ['โน้มขึ้น', 'ok'], flat: ['ทรงตัว', ''], down: ['ระวังปรับลง', 'bad'], vol: ['ผันผวน', 'warn']};
   const dg = S.digest; const age = dg?.asOf ? d2t(todayD()) - d2t(dg.asOf) : 0;
   const digestHtml = dg ? `<div class="sec-h" style="margin-top:12px"><h2>สรุปข่าวสำคัญ</h2><span class="note">ณ ${thd(dg.asOf)}${age > 14 ? ' · <span class="pill warn">ข้อมูลเก่า ' + age + ' วัน</span>' : ''}</span></div>
   <div class="card stack"><div style="font-weight:600;line-height:1.45">${esc(dg.headline || '')}</div>
-    ${(dg.points || []).map(x => `<div class="li"><div class="body"><div class="t">${esc(x.t)} ${(x.assets || []).map(a => `<span class="pill">${esc(a)}</span>`).join(' ')}</div><div class="s">${esc(x.s)}</div></div></div>`).join('')}</div>` : '';
+    ${(dg.points || []).map(x => `<div class="li"><div class="body"><div class="t">${esc(x.t)} ${(x.assets || []).map(a => `<span class="pill">${esc(a)}</span>`).join(' ')}</div>${pro ? `<div class="s">${esc(x.s)}</div>` : ''}</div></div>`).join('')}</div>` : '';
   const ol = [...(S.outlook || [])].sort((a, b) => (held.includes(b.plan) ? 1 : 0) - (held.includes(a.plan) ? 1 : 0));
   const outlookHtml = ol.length ? `<div class="sec-h"><h2>แนวโน้มรายแผน</h2><span class="note">ภาพรวม 1–3 เดือน</span></div>
   <div class="card">${ol.map(o => { const lean = LEAN[o.lean] || LEAN.flat; const x1 = r1m.find(r => r.p === o.plan); return `<details class="outlook"><summary style="cursor:pointer;list-style:none;padding:10px 0"><div class="row between" style="gap:8px;align-items:flex-start"><span><b style="font-weight:600">${esc(sh(o.plan))}</b>${held.includes(o.plan) ? ' <span class="pill acc">ถืออยู่</span>' : ''}<br><span class="note">${esc(o.txt || '')}</span></span><span style="text-align:right;flex:none"><span class="pill ${lean[1]}">${lean[0]}</span>${x1 ? `<br><span class="note num ${cls(x1.r)}">1 ด. ${pct(x1.r, 1)}</span>` : ''}</span></div></summary>
     <div class="stack" style="padding:0 0 12px;font-size:13.5px"><div><b class="up">ปัจจัยหนุน</b><ul class="guide" style="margin:4px 0 0">${(o.up || []).map(t => `<li>${esc(t)}</li>`).join('')}</ul></div><div><b class="down">ปัจจัยกดดัน</b><ul class="guide" style="margin:4px 0 0">${(o.down || []).map(t => `<li>${esc(t)}</li>`).join('')}</ul></div></div></details>`; }).join('<hr style="border:0;border-top:1px solid var(--line-2);margin:0">')}
     <p class="note" style="margin:8px 0 0">เป็นการประเมินสถานการณ์จากข่าวข้างต้น ไม่ใช่การคาดการณ์ราคาหรือคำแนะนำการลงทุน ผลตอบแทนในอดีตไม่รับประกันอนาคต</p></div>` : '';
-  el.innerHTML = `${digestHtml}${outlookHtml}
-  <div class="sec-h"><h2>ข่าวที่เกี่ยวข้อง</h2>${mine.length ? `<div class="seg" style="flex:none"><button data-nf="mine" aria-pressed="${S.newsFilter === 'mine'}">แผนของฉัน</button><button data-nf="all" aria-pressed="${S.newsFilter !== 'mine'}">ทั้งหมด</button></div>` : ''}</div>
-  <div class="card">${list.length ? list.map(n => `<a class="news" href="${esc(n.url)}" target="_blank" rel="noopener"><div class="row between" style="align-items:flex-start"><span class="t">${esc(n.title)}</span>${(n.plans || []).some(p => held.includes(p)) ? '<span class="pill acc">แผนของคุณ</span>' : ''}</div><p>${esc(n.summary)}</p><div class="row" style="flex-wrap:wrap;gap:6px"><span class="note">${thd(n.date)} · ${esc(n.source || '')}</span>${(n.assets || []).map(a => `<span class="pill">${esc(a)}</span>`).join('')}</div></a>`).join('') : `<div class="empty"><h3>ยังไม่มีข่าว</h3><p class="note">ข่าวตลาดที่เกี่ยวกับแผนของคุณจะแสดงที่นี่เมื่อมีการอัปเดต ระหว่างนี้ติดตามได้จากแหล่งเหล่านี้</p><div class="chips" style="justify-content:center"><a class="chip" href="https://www.gpf.or.th/thai2019/7News/main.php?page=7&menu=news&lang=th" target="_blank" rel="noopener">ข่าว กบข.</a><a class="chip" href="https://www.set.or.th/th/market/index/set/overview" target="_blank" rel="noopener">ดัชนี SET</a><a class="chip" href="https://www.goldtraders.or.th/" target="_blank" rel="noopener">ราคาทองคำ</a><a class="chip" href="https://www.bot.or.th/th/statistics/interest-rate.html" target="_blank" rel="noopener">ดอกเบี้ย ธปท.</a></div></div>`}</div>
+  el.innerHTML = `${digestHtml}${pro ? outlookHtml : proCard('news')}
+  <div class="sec-h"><h2>ข่าวที่เกี่ยวข้อง</h2>${pro && mine.length ? `<div class="seg" style="flex:none"><button data-nf="mine" aria-pressed="${S.newsFilter === 'mine'}">แผนของฉัน</button><button data-nf="all" aria-pressed="${S.newsFilter !== 'mine'}">ทั้งหมด</button></div>` : ''}</div>
+  <div class="card">${list.length ? list.map(n => `<a class="news" href="${esc(n.url)}" target="_blank" rel="noopener"><div class="row between" style="align-items:flex-start"><span class="t">${esc(n.title)}</span>${(n.plans || []).some(p => held.includes(p)) ? '<span class="pill acc">แผนของคุณ</span>' : ''}</div>${pro ? `<p>${esc(n.summary)}</p>` : ''}<div class="row" style="flex-wrap:wrap;gap:6px"><span class="note">${thd(n.date)} · ${esc(n.source || '')}</span>${(n.assets || []).map(a => `<span class="pill">${esc(a)}</span>`).join('')}</div></a>`).join('') : `<div class="empty"><h3>ยังไม่มีข่าว</h3><p class="note">ข่าวตลาดที่เกี่ยวกับแผนของคุณจะแสดงที่นี่เมื่อมีการอัปเดต ระหว่างนี้ติดตามได้จากแหล่งเหล่านี้</p><div class="chips" style="justify-content:center"><a class="chip" href="https://www.gpf.or.th/thai2019/7News/main.php?page=7&menu=news&lang=th" target="_blank" rel="noopener">ข่าว กบข.</a><a class="chip" href="https://www.set.or.th/th/market/index/set/overview" target="_blank" rel="noopener">ดัชนี SET</a><a class="chip" href="https://www.goldtraders.or.th/" target="_blank" rel="noopener">ราคาทองคำ</a><a class="chip" href="https://www.bot.or.th/th/statistics/interest-rate.html" target="_blank" rel="noopener">ดอกเบี้ย ธปท.</a></div></div>`}</div>
   <p class="note">สรุปข่าวเพื่อประกอบการติดตามเท่านั้น ไม่ใช่คำแนะนำการลงทุน แตะหัวข้อเพื่ออ่านต้นฉบับ</p>`;
 }
 
@@ -2265,7 +2417,7 @@ function sheetOpening() {
   });
 }
 async function clearData() {
-  const L = null; S.ledger = null; store.set('ledger', null); S.user = {entries: [], checks: [], settings: S.user.settings}; store.set('user', stripUser(S.user)); S.asOf = null;
+  const L = null; S.ledger = null; store.set('ledger', null); store.set('quick', null); S.user = {entries: [], checks: [], settings: S.user.settings}; store.set('user', stripUser(S.user)); S.asOf = null;
   if (DB) { await enqueue(() => DB.doc('p/ledger').delete()); await enqueue(() => DB.doc('p/user').set(stripUser(S.user))); }
   recompute(); window.Cloud?.touch(); void L;
 }
@@ -2440,6 +2592,7 @@ async function initDb() {
 }
 
 /* ---------- events ---------- */
+document.addEventListener('input', e => { if (e.target.dataset?.qw == null) return; quickRead(); const s = $('#qSum'); if (s) s.textContent = `รวม ${nf(S.quickRows.reduce((a, r) => a + (+r.w || 0), 0), 0)}%`; });
 document.addEventListener('click', async e => {
   const b = e.target.closest('button,[data-act],th[data-fsort]'); if (!b) return;
   if (b.dataset.tab) { goTab(b.dataset.tab); return; }
@@ -2472,6 +2625,12 @@ document.addEventListener('click', async e => {
   if (act === 'installhide') { store.set('installHide', true); render(); return; }
   if (act === 'installnow') { if (INSTALL_EVT) { INSTALL_EVT.prompt(); try { await INSTALL_EVT.userChoice; } catch {} INSTALL_EVT = null; render(); } else sheetGuide('install'); return; }
   if (act === 'backup') return doBackup();
+  if (act === 'share') return sheetShare(b.dataset.k);
+  if (act === 'quickadd') { quickRead(); const used = S.quickRows.reduce((s, r) => s + (+r.w || 0), 0); if (S.quickRows.length === 1) S.quickRows[0].w = 50; S.quickRows.push({plan: '', w: S.quickRows.length === 1 ? 50 : Math.max(0, 100 - used)}); return render(); }
+  if (act === 'quicksave') return quickSave();
+  if (act === 'quickedit') return quickEdit();
+  if (act === 'quickcancel') { S.quickEdit = false; return render(); }
+  if (act === 'quickclear') { store.set('quick', null); S.quickEdit = false; S.quickRows = null; S.quickAmt = ''; render(); toast('ลบยอดที่กรอกไว้แล้ว'); return; }
   if (act === 'opening') return sheetOpening();
   if (act === 'payrec') return sheetContrib(b.dataset.date);
   if (act === 'payhide') { store.set('payDismiss', b.dataset.date); render(); return; }
