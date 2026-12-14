@@ -1,0 +1,58 @@
+name: โพสต์โปรโมตฟีเจอร์ลงเพจ Facebook
+
+# วันที่ไม่มี NAV ใหม่ (เสาร์-อาทิตย์ วันหยุด หรือ กบข. ยังไม่อัปเดต): คอมออฟฟิศเช็ก NAV 10:00 แล้ว push data/nav-log.json -> โพสต์โปรโมต 1 โพสต์
+# ข้อความและพอร์ตสมมติอยู่ใน promos/posts.mjs · ภาพแคปจากแอปตอนโพสต์ · ไม่ใช้ Claude · วันละไม่เกิน 1 โพสต์ (state/fb-promo-posted.json)
+on:
+  push:
+    branches: [main]
+    paths: ["data/nav-log.json"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "แค่ทำภาพและแสดงข้อความ ไม่โพสต์จริง"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: post-promo-fb
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: เลือกโพสต์ (ว่าง = วันนี้ไม่ต้องโพสต์)
+        id: pick
+        run: |
+          id="$(node scripts/post-promo-fb.mjs --pick ${{ inputs.dry_run && '--force' || '' }})"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+      - name: แคปภาพจากแอป
+        if: ${{ steps.pick.outputs.id != '' }}
+        run: node scripts/shot-promo.mjs "${{ steps.pick.outputs.id }}" "$RUNNER_TEMP/promo"
+      - name: เก็บภาพไว้ดู (เฉพาะรันทดสอบ)
+        if: ${{ inputs.dry_run && steps.pick.outputs.id != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: promo-shot
+          path: ${{ runner.temp }}/promo
+      - name: โพสต์
+        if: ${{ steps.pick.outputs.id != '' }}
+        env:
+          GPF_FB_PAGE_ID: ${{ secrets.GPF_FB_PAGE_ID }}
+          GPF_FB_PAGE_TOKEN: ${{ secrets.GPF_FB_PAGE_TOKEN }}
+        run: node scripts/post-promo-fb.mjs --id "${{ steps.pick.outputs.id }}" --image "$RUNNER_TEMP/promo/${{ steps.pick.outputs.id }}.png" ${{ inputs.dry_run && '--dry-run' || '' }}
+      - name: บันทึกว่าโพสต์แล้ว
+        if: ${{ !inputs.dry_run && steps.pick.outputs.id != '' }}
+        run: |
+          git config user.name "gpf-nav-bot"
+          git config user.email "gpf-nav-bot@users.noreply.github.com"
+          git add state/fb-promo-posted.json 2>/dev/null || true
+          git diff --cached --quiet || (git commit -m "Promo post log" && for i in 1 2 3; do git pull --rebase -q origin "${GITHUB_REF_NAME}" && git push && break; sleep 5; done)

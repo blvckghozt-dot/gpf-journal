@@ -1067,13 +1067,14 @@ function shareStats() {
 }
 let SHARE_DAY = 0, SHARE = null; // {k, plans, file}
 async function drawShare() {
-  const c = $('#shareCv'); if (!c) return; const D = shareStats(); const s = D.list.find(x => x.k === SHARE.k) || D.list[0]; if (!s) return; SHARE.file = null;
-  const W = 1080, H = 1350, P = 84, DF = '"Bai Jamjuree","IBM Plex Sans Thai",sans-serif', BF = '"IBM Plex Sans Thai",sans-serif';
+  const c = $('#shareCv'); if (!c) return; const D = shareStats(); const s = D.list.find(x => x.k === SHARE.k) || D.list[0]; if (!s) return; SHARE.file = null; const S0 = SHARE, seq = SHARE.seq = (SHARE.seq || 0) + 1;
+  const W = 1080, H = SHARE.story ? 1920 : 1350, P = 84, DF = '"Bai Jamjuree","IBM Plex Sans Thai",sans-serif', BF = '"IBM Plex Sans Thai",sans-serif';
   try { await Promise.all([`700 200px ${DF}`, `600 48px ${DF}`, `500 34px ${BF}`].map(f => document.fonts.load(f, 'กบข 0123%'))); } catch {}
-  const qr = await qrModules(SHARE_URL).catch(() => null); if (!c.isConnected) return;
+  const qr = await qrModules(SHARE_URL).catch(() => null); if (!c.isConnected || SHARE !== S0 || seq !== SHARE.seq) return;
   c.width = W; c.height = H; const g = c.getContext('2d'); const up = s.r >= 0;
   const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#16213A'); bg.addColorStop(1, '#0B1019'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
   const glow = g.createRadialGradient(W * .78, 330, 0, W * .78, 330, 620); glow.addColorStop(0, up ? 'rgba(51,196,116,.22)' : 'rgba(255,110,110,.18)'); glow.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = glow; g.fillRect(0, 0, W, H);
+  if (SHARE.story) g.translate(0, (H - 1350) / 2); // สตอรี่: เว้นบน-ล่าง 285px ให้แถบชื่อและช่องตอบของ IG/FB
   const txt = (t, x, y, size, color, o = {}) => { let z = size; const font = () => { g.font = `${o.w || 500} ${z}px ${o.d ? DF : BF}`; }; font(); while (o.max && g.measureText(t).width > o.max && z > 18) { z -= 2; font(); } g.fillStyle = color; g.textAlign = o.a || 'left'; g.textBaseline = 'alphabetic'; g.fillText(t, x, y); };
   txt('GPF Journal', P, 130, 40, '#8DA5FF', {w: 700, d: 1}); txt(`ข้อมูล ณ ${thd(s.date || D.date)}`, W - P, 130, 32, '#8F9BB0', {a: 'right'});
   txt(s.title, P, 270, 56, '#E7EBF2', {w: 600, d: 1, max: W - P * 2}); txt(s.period, P, 345, 46, '#B1BACA', {max: W - P * 2});
@@ -1089,25 +1090,28 @@ async function drawShare() {
   if (qr) { const n = qr.getModuleCount(), cell = Math.floor(148 / n), q0 = W - P - n * cell - 12, q1 = 1116; g.fillStyle = '#fff'; g.fillRect(q0 - 12, q1 - 12, n * cell + 24, n * cell + 24); g.fillStyle = '#0B1019'; for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (qr.isDark(r, k)) g.fillRect(q0 + k * cell, q1 + r * cell, cell, cell); }
   txt('ดูพอร์ต กบข. ของคุณเองได้ฟรี', P, 1158, 42, '#E7EBF2', {w: 600, d: 1, max: 660}); txt('gpf-journal.mathaday.app', P, 1216, 36, '#8DA5FF', {max: 660});
   txt('ไม่ใช่แอปทางการของ กบข. · ผลตอบแทนในอดีตไม่รับประกันอนาคต', P, 1306, 26, '#7F8A9D', {max: W - P * 2});
-  const blob = await new Promise(r => c.toBlob(r, 'image/png')); SHARE.file = new File([blob], 'gpf-journal.png', {type: 'image/png'}); SHARE.text = `${s.title} ${s.period} ${pct(s.r)}\nดูพอร์ต กบข. ของคุณเองได้ฟรีที่ ${SHARE_URL}`;
+  const blob = await new Promise(r => c.toBlob(r, 'image/png')); if (SHARE !== S0 || seq !== SHARE.seq) return; SHARE.file = new File([blob], SHARE.story ? 'gpf-journal-story.png' : 'gpf-journal.png', {type: 'image/png'}); SHARE.text = `${s.title} ${s.period} ${pct(s.r)}\nดูพอร์ต กบข. ของคุณเองได้ฟรีที่ ${SHARE_URL}`;
   const bt = $('#shareGo'); if (bt) { bt.disabled = false; $('#shareSave').disabled = false; }
 }
 function sheetShare(k, day) {
   SHARE_DAY = day ? d2t(day) : 0;
   const D = shareStats(); if (!D.list.length) return toast('ยังไม่มีผลตอบแทนให้แชร์');
-  SHARE = {k: D.list.some(x => x.k === k) ? k : D.list[0].k, plans: store.get('sharePlans', true), file: null};
+  SHARE = {k: D.list.some(x => x.k === k) ? k : D.list[0].k, plans: store.get('sharePlans', true), story: store.get('shareStory', false), file: null};
   openSheet('ทำภาพแชร์', `<div class="stack">
     <div class="chips">${D.list.map(x => `<button class="chip" data-sk="${x.k}" aria-pressed="${x.k === SHARE.k}">${esc(x.chip)}</button>`).join('')}</div>
-    <canvas id="shareCv" role="img" aria-label="ตัวอย่างภาพแชร์" style="display:block;width:100%;max-width:340px;aspect-ratio:4/5;margin:0 auto;border-radius:14px;background:#0B1019"></canvas>
+    <div class="seg" role="group" aria-label="ขนาดภาพ"><button data-sz="0" aria-pressed="${!SHARE.story}">โพสต์ / LINE</button><button data-sz="1" aria-pressed="${!!SHARE.story}">สตอรี่ IG / FB</button></div>
+    <canvas id="shareCv" role="img" aria-label="ตัวอย่างภาพแชร์" style="display:block;width:100%;max-width:${SHARE.story ? 240 : 340}px;aspect-ratio:${SHARE.story ? '9/16' : '4/5'};margin:0 auto;border-radius:14px;background:#0B1019"></canvas>
     <label class="row" style="gap:8px"><input type="checkbox" id="sharePl"${SHARE.plans ? ' checked' : ''}> แสดงชื่อแผนและสัดส่วน</label>
     <p class="note" style="margin:0">ภาพแสดงเฉพาะ % ไม่มีจำนวนเงิน ชื่อ หรือเลขสมาชิก</p>
+    <p class="note" id="storyTip" style="margin:0"${SHARE.story ? '' : ' hidden'}>กดแชร์แล้วเลือก Instagram หรือ Facebook ถ้าไม่มีให้เลือก กดบันทึกรูป แล้วเปิดสตอรี่หรือ Reels ในแอปนั้นและเลือกรูปนี้</p>
     <button class="btn block" id="shareGo" disabled>แชร์</button><button class="btn sec block" id="shareSave" disabled>บันทึกรูป</button></div>`, b => {
     const go = () => drawShare().catch(e => { console.warn(e); toast('สร้างภาพไม่สำเร็จ'); });
     b.querySelectorAll('[data-sk]').forEach(x => x.addEventListener('click', () => { SHARE.k = x.dataset.sk; b.querySelectorAll('[data-sk]').forEach(y => y.setAttribute('aria-pressed', y === x)); go(); }));
+    b.querySelectorAll('[data-sz]').forEach(x => x.addEventListener('click', () => { SHARE.story = x.dataset.sz === '1'; store.set('shareStory', SHARE.story); b.querySelectorAll('[data-sz]').forEach(y => y.setAttribute('aria-pressed', y === x)); const cv = $('#shareCv'); cv.style.aspectRatio = SHARE.story ? '9/16' : '4/5'; cv.style.maxWidth = SHARE.story ? '240px' : '340px'; $('#storyTip').hidden = !SHARE.story; go(); }));
     $('#sharePl').addEventListener('change', e => { SHARE.plans = e.target.checked; store.set('sharePlans', SHARE.plans); go(); });
     const save = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(SHARE.file); a.download = SHARE.file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('บันทึกรูปแล้ว'); };
     $('#shareSave').addEventListener('click', () => SHARE.file && save());
-    $('#shareGo').addEventListener('click', async () => { if (!SHARE.file) return; if (!navigator.canShare?.({files: [SHARE.file]})) return save(); try { await navigator.share({files: [SHARE.file], text: SHARE.text}); } catch (e) { if (e?.name !== 'AbortError') save(); } });
+    $('#shareGo').addEventListener('click', async () => { if (!SHARE.file) return; if (!navigator.canShare?.({files: [SHARE.file]})) return save(); try { await navigator.share(SHARE.story ? {files: [SHARE.file]} : {files: [SHARE.file], text: SHARE.text}); } catch (e) { if (e?.name !== 'AbortError') save(); } });
     go();
   });
 }
