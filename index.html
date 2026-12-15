@@ -991,8 +991,8 @@ function quickForm() {
   const rows = S.quickRows ||= [{plan: '', w: 100}]; const multi = rows.length > 1; const sum = rows.reduce((s, r) => s + (+r.w || 0), 0);
   return `<div class="card stack" id="quickForm" style="margin-top:8px"><div><div class="eyebrow">ลองดูใน 30 วินาที</div><h2 style="font-size:20px;margin-top:2px">พอร์ต กบข. ของคุณวันนี้ได้หรือเสียเท่าไร</h2></div>
     <div class="field"><label for="qAmt">ยอดเงิน กบข. ตอนนี้ (บาท ประมาณก็ได้)</label><input class="inp num" id="qAmt" type="text" inputmode="decimal" autocomplete="off" placeholder="เช่น 500000" value="${esc(S.quickAmt || '')}"></div>
-    ${rows.map((r, i) => `<div class="field"><label for="qp${i}">${i ? `แผนที่ ${i + 1}` : 'แผนที่ถืออยู่'}</label><div class="row" style="gap:8px"><select class="inp" id="qp${i}" data-qp="${i}" style="flex:1;min-width:0"><option value="">เลือกแผน</option>${quickPlans().map(p => `<option value="${esc(p)}"${p === r.plan ? ' selected' : ''}>แผน${esc(p)}</option>`).join('')}</select>${multi ? `<input class="inp num" data-qw="${i}" type="number" min="0" max="100" inputmode="decimal" aria-label="สัดส่วนแผนที่ ${i + 1} (%)" style="width:76px;flex:none" value="${esc(r.w)}"><span>%</span>` : ''}</div></div>`).join('')}
-    <div class="row between">${rows.length < 4 ? '<button class="link" data-act="quickadd">+ ถือมากกว่า 1 แผน</button>' : '<span></span>'}${multi ? `<span class="note" id="qSum">รวม ${nf(sum, 0)}%</span>` : ''}</div>
+    ${rows.map((r, i) => `<div class="field"><label for="qp${i}">${i ? `แผนที่ ${i + 1}` : 'แผนที่ถืออยู่'}</label><div class="row" style="gap:8px"><select class="inp" id="qp${i}" data-qp="${i}" style="flex:1;min-width:0"><option value="">เลือกแผน</option>${quickPlans().map(p => `<option value="${esc(p)}"${p === r.plan ? ' selected' : ''}>แผน${esc(p)}</option>`).join('')}</select>${multi ? `<input class="inp num" data-qw="${i}" type="number" min="0" max="100" inputmode="decimal" aria-label="สัดส่วนแผนที่ ${i + 1} (%)" style="width:76px;flex:none" value="${esc(r.w)}"><span>%</span><button class="btn ghost" data-act="quickdel" data-i="${i}" aria-label="ลบแผนที่ ${i + 1}" style="padding:0 4px;flex:none">✕</button>` : ''}</div></div>`).join('')}
+    <div class="row between">${rows.length < quickPlans().length ? `<button class="link" data-act="quickadd">${multi ? '+ เพิ่มอีกแผน' : '+ ถือมากกว่า 1 แผน'}</button>` : '<span></span>'}${multi ? `<span class="note" id="qSum">รวม ${nf(sum, 0)}%</span>` : ''}</div>
     <button class="btn block" data-act="quicksave">ดูพอร์ตของฉัน</button>
     <p class="note" style="margin:0">ดูยอดและชื่อแผนได้ในแอป My GPF ตัวเลขเก็บในเครื่องนี้เท่านั้น</p></div>`;
 }
@@ -2651,6 +2651,7 @@ document.addEventListener('click', async e => {
   if (act === 'quicksave') return quickSave();
   if (act === 'quickedit') return quickEdit();
   if (act === 'quickcancel') { S.quickEdit = false; return render(); }
+  if (act === 'quickdel') { quickRead(); S.quickRows.splice(+b.dataset.i, 1); if (S.quickRows.length === 1) S.quickRows[0].w = 100; return render(); }
   if (act === 'quickclear') { store.set('quick', null); S.quickEdit = false; S.quickRows = null; S.quickAmt = ''; render(); toast('ลบยอดที่กรอกไว้แล้ว'); return; }
   if (act === 'opening') return sheetOpening();
   if (act === 'payrec') return sheetContrib(b.dataset.date);
