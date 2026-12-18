@@ -1043,6 +1043,7 @@ function dayStat(r, t, t0, mix, title) {
   const d = t2d(t); return {k: 'day', chip: d === NAVDATES[NAVDATES.length - 1] ? 'รายวัน (ล่าสุด)' : `รายวัน ${thd(d)}`, title, period: `ประจำวันที่ ${thd(d, true)}`, r, date: d, sub: `เทียบ NAV ${thd(t2d(t0))}${t - t0 > 1 ? ' (วันทำการก่อนหน้า)' : ''}`,
     mix: mix.map(x => { const a = navAt(x.p, t0), b = navAt(x.p, t); return {...x, ch: a && b ? b.v / a.v - 1 : null}; })};
 }
+const CHARTS = [[7, 'สัปดาห์', 'chartw', 3], [30, 'เดือน', 'chartm', 6], [365, 'ปี', 'chart', 20]]; // วัน, ชื่อ, key, จุดข้อมูลขั้นต่ำ
 function shareStats() {
   const out = []; const q = quickGet();
   if (q) {
@@ -1050,7 +1051,8 @@ function shareStats() {
     const mix = q.parts.map(x => ({p: x.plan, w: x.units * navAt(x.plan, b).v / v}));
     { const a = fundPeriodRange('LAST').a, d = quickRet(q, a); if (d) out.push({...dayStat(d.r, b, a, mix, 'แผน กบข. ที่ฉันถือ'), gain: d.gain, val: v}); }
     for (const [k, l] of [['YTD', `ปี ${t2d(b).slice(0, 4)}`], ['1Y', '1 ปีที่ผ่านมา'], ['1M', '1 เดือนที่ผ่านมา']]) { const s = quickRet(q, fundPeriodRange(k).a); if (s) out.push({k, chip: l, title: 'แผน กบข. ที่ฉันถือ', period: l, r: s.r, sub: 'ผลตอบแทนของสัดส่วนแผนที่ถืออยู่', gain: s.gain, val: v}); }
-    { const a0 = b - 365, ts = NAVDATES.map(d2t).filter(t => t >= a0 && t <= b), v0 = ts.length && quickVal(q, ts[0]); if (v0 && ts.length > 20) { const curve = ts.map(t => ({t, r: (quickVal(q, t) || v0) / v0 - 1})); out.push({k: 'chart', chip: b - ts[0] >= 360 ? 'กราฟ 1 ปี' : 'กราฟ', title: 'แผน กบข. ที่ฉันถือ', period: `${thd(t2d(ts[0]))} – ${thd(t2d(b))}`, r: curve[curve.length - 1].r, sub: 'ผลตอบแทนสะสมของสัดส่วนแผนที่ถืออยู่', curve, gain: r2(v - v0), val: v}); } }
+    for (const [n, l, k, min] of CHARTS) { const a0 = b - n, v0 = quickVal(q, a0); if (!v0) continue; const ts = [...new Set(q.parts.flatMap(x => (NAV[x.plan] || []).filter(o => o.t > a0 && o.t <= b).map(o => o.t)))].sort((x, y) => x - y); if (ts.length < min) continue;
+      const curve = [{t: a0, r: 0}, ...ts.map(t => ({t, r: (quickVal(q, t) || v0) / v0 - 1}))]; out.push({k, chip: `กราฟ 1 ${l}`, title: 'แผน กบข. ที่ฉันถือ', period: `${thd(t2d(a0))} – ${thd(t2d(b))}`, r: curve[curve.length - 1].r, sub: 'ผลตอบแทนสะสมของสัดส่วนแผนที่ถืออยู่', curve, gain: r2(v - v0), val: v}); }
     return {list: out, mix, date: t2d(b)};
   }
   if (!SERIES.length) return {list: [], mix: []};
@@ -1064,8 +1066,9 @@ function shareStats() {
   // ทบต้นผลของการย้ายแผนทีละครั้ง: เงินก้อนที่ย้าย เทียบกับถ้าอยู่แผนเดิมจนจบช่วงนั้น
   const ef = eras().filter(e => e.effect && e.effect.oldV > 0 && e.effect.newV > 0);
   if (ef.length) out.push({k: 'switch', chip: 'ผลการย้ายแผน', title: 'ย้ายแผน กบข. มาแล้ว', period: `${ef.length} ครั้ง`, r: ef.reduce((m, e) => m * e.effect.newV / e.effect.oldV, 1) - 1, sub: `เทียบกับถ้าอยู่แผนเดิมในแต่ละช่วง${ef.some(e => e.effect.approx) ? ' (โดยประมาณ)' : ''}`, gain: r2(ef.reduce((a, e) => a + e.effect.newV - e.effect.oldV, 0)), gainLabel: 'ต่างจากอยู่แผนเดิม'});
-  { const s0 = prevPoint(t, 365) || SERIES[0], pts = SERIES.filter(x => x.t >= s0.t); if (pts.length > 20) { const curve = pts.map((x, i) => ({t: x.t, r: i ? (dietz(s0.t, x.t).r ?? 0) : 0})), dd = dietz(s0.t, t), m = 1 + curve[curve.length - 1].r;
-    out.push({k: 'chart', chip: t - pts[0].t >= 360 ? 'กราฟ 1 ปี' : 'กราฟ', title: 'พอร์ต กบข. ของฉัน', period: `${thd(pts[0].date)} – ${thd(end.date)}`, r: m - 1, sub: 'ผลตอบแทนสะสม ไม่นับเงินนำส่ง', curve, gain: dd.gain, val: v.value}); } }
+  for (const [n, l, k, min] of CHARTS) { const s0 = prevPoint(t, n) || (n > 300 ? SERIES[0] : null); if (!s0 || t - s0.t > n * 2 + 7) continue; const pts = SERIES.filter(x => x.t >= s0.t); if (pts.length < min) continue;
+    const curve = pts.map((x, i) => ({t: x.t, r: i ? (dietz(s0.t, x.t).r ?? 0) : 0})), dd = dietz(s0.t, t);
+    out.push({k, chip: n > 300 && t - s0.t < 360 ? 'กราฟ' : `กราฟ 1 ${l}`, title: 'พอร์ต กบข. ของฉัน', period: `${thd(s0.date)} – ${thd(end.date)}`, r: curve[curve.length - 1].r, sub: 'ผลตอบแทนสะสม ไม่นับเงินนำส่ง', curve, gain: dd.gain, val: v.value}); }
   return {list: out, mix, date: end.date};
 }
 function drawCurve(g, cv, x0, y0, w, h, txt) {
@@ -1076,7 +1079,7 @@ function drawCurve(g, cv, x0, y0, w, h, txt) {
   const fill = g.createLinearGradient(0, y0, 0, y0 + h); fill.addColorStop(0, up ? 'rgba(51,196,116,.32)' : 'rgba(255,110,110,.28)'); fill.addColorStop(1, 'rgba(0,0,0,0)');
   g.beginPath(); cv.forEach((p, i) => i ? g.lineTo(X(p.t), Y(p.r)) : g.moveTo(X(p.t), Y(p.r))); g.lineTo(X(t1), Y(0)); g.lineTo(X(t0), Y(0)); g.closePath(); g.fillStyle = fill; g.fill();
   g.beginPath(); cv.forEach((p, i) => i ? g.lineTo(X(p.t), Y(p.r)) : g.moveTo(X(p.t), Y(p.r))); g.strokeStyle = col; g.lineWidth = 6; g.lineJoin = 'round'; g.stroke();
-  const e = cv[cv.length - 1]; g.fillStyle = col; g.beginPath(); g.arc(X(e.t), Y(e.r), 11, 0, 7); g.fill();
+  const e = cv[cv.length - 1]; g.fillStyle = col; if (cv.length <= 12) for (const p of cv) { g.beginPath(); g.arc(X(p.t), Y(p.r), 7, 0, 7); g.fill(); } g.beginPath(); g.arc(X(e.t), Y(e.r), 11, 0, 7); g.fill();
   txt(thd(t2d(t0)), x0 + 120, y0 + h + 44, 30, '#8F9BB0'); txt(thd(t2d(t1)), x0 + w, y0 + h + 44, 30, '#8F9BB0', {a: 'right'});
 }
 let SHARE_DAY = 0, SHARE = null; // {k, plans, file}
