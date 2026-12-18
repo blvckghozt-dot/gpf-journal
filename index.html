@@ -1048,22 +1048,36 @@ function shareStats() {
   if (q) {
     const b = navLastT(); const v = quickVal(q, b);
     const mix = q.parts.map(x => ({p: x.plan, w: x.units * navAt(x.plan, b).v / v}));
-    { const a = fundPeriodRange('LAST').a, d = quickRet(q, a); if (d) out.push(dayStat(d.r, b, a, mix, 'แผน กบข. ที่ฉันถือ')); }
-    for (const [k, l] of [['YTD', `ปี ${t2d(b).slice(0, 4)}`], ['1Y', '1 ปีที่ผ่านมา'], ['1M', '1 เดือนที่ผ่านมา']]) { const s = quickRet(q, fundPeriodRange(k).a); if (s) out.push({k, chip: l, title: 'แผน กบข. ที่ฉันถือ', period: l, r: s.r, sub: 'ผลตอบแทนของสัดส่วนแผนที่ถืออยู่'}); }
+    { const a = fundPeriodRange('LAST').a, d = quickRet(q, a); if (d) out.push({...dayStat(d.r, b, a, mix, 'แผน กบข. ที่ฉันถือ'), gain: d.gain, val: v}); }
+    for (const [k, l] of [['YTD', `ปี ${t2d(b).slice(0, 4)}`], ['1Y', '1 ปีที่ผ่านมา'], ['1M', '1 เดือนที่ผ่านมา']]) { const s = quickRet(q, fundPeriodRange(k).a); if (s) out.push({k, chip: l, title: 'แผน กบข. ที่ฉันถือ', period: l, r: s.r, sub: 'ผลตอบแทนของสัดส่วนแผนที่ถืออยู่', gain: s.gain, val: v}); }
+    { const a0 = b - 365, ts = NAVDATES.map(d2t).filter(t => t >= a0 && t <= b), v0 = ts.length && quickVal(q, ts[0]); if (v0 && ts.length > 20) { const curve = ts.map(t => ({t, r: (quickVal(q, t) || v0) / v0 - 1})); out.push({k: 'chart', chip: b - ts[0] >= 360 ? 'กราฟ 1 ปี' : 'กราฟ', title: 'แผน กบข. ที่ฉันถือ', period: `${thd(t2d(ts[0]))} – ${thd(t2d(b))}`, r: curve[curve.length - 1].r, sub: 'ผลตอบแทนสะสมของสัดส่วนแผนที่ถืออยู่', curve, gain: r2(v - v0), val: v}); } }
     return {list: out, mix, date: t2d(b)};
   }
   if (!SERIES.length) return {list: [], mix: []};
   const end = SERIES[SERIES.length - 1], t = end.t, st = periodStats(t), v = valueAt(t);
   const mix = Object.entries(v.parts).map(([p, o]) => ({p, w: o.value / v.value}));
   { const dt = SHARE_DAY || asOfT(), pv = prevPoint(dt); if (pv && dt - pv.t <= 10) { const d = dietz(pv.t, dt), dv = valueAt(pv.t); // สัดส่วนก่อนวันนั้น เพราะวันย้ายแผนยังได้ผลของแผนเดิม
-    if (d.r != null) out.push(dayStat(d.r, dt, pv.t, Object.entries(dv.parts).map(([p, o]) => ({p, w: o.value / dv.value})), 'พอร์ต กบข. ของฉัน')); } }
-  if (st.ytd?.r != null) out.push({k: 'ytd', chip: st.ytd.label, title: 'พอร์ต กบข. ของฉัน', period: st.ytd.label, r: st.ytd.r, sub: 'ผลตอบแทน ไม่นับเงินนำส่ง'});
-  const y1 = prevPoint(t, 365); if (y1 && t - y1.t < 400) { const d = dietz(y1.t, t); if (d.r != null) out.push({k: '1y', chip: '1 ปี', title: 'พอร์ต กบข. ของฉัน', period: '1 ปีที่ผ่านมา', r: d.r, sub: 'ผลตอบแทน ไม่นับเงินนำส่ง'}); }
-  if (st.all.irr != null && t - SERIES[0].t >= 365) out.push({k: 'irr', chip: 'เฉลี่ยต่อปี', title: 'พอร์ต กบข. ของฉัน', period: `ตั้งแต่ ${thd(SERIES[0].date)}`, r: st.all.irr, sub: 'ผลตอบแทนเฉลี่ยต่อปี (IRR)'});
+    if (d.r != null) out.push({...dayStat(d.r, dt, pv.t, Object.entries(dv.parts).map(([p, o]) => ({p, w: o.value / dv.value})), 'พอร์ต กบข. ของฉัน'), gain: d.gain, val: d.V1}); } }
+  if (st.ytd?.r != null) out.push({k: 'ytd', chip: st.ytd.label, title: 'พอร์ต กบข. ของฉัน', period: st.ytd.label, r: st.ytd.r, sub: 'ผลตอบแทน ไม่นับเงินนำส่ง', gain: st.ytd.gain, val: st.ytd.V1});
+  const y1 = prevPoint(t, 365); if (y1 && t - y1.t < 400) { const d = dietz(y1.t, t); if (d.r != null) out.push({k: '1y', chip: '1 ปี', title: 'พอร์ต กบข. ของฉัน', period: '1 ปีที่ผ่านมา', r: d.r, sub: 'ผลตอบแทน ไม่นับเงินนำส่ง', gain: d.gain, val: d.V1}); }
+  if (st.all.irr != null && t - SERIES[0].t >= 365) out.push({k: 'irr', chip: 'เฉลี่ยต่อปี', title: 'พอร์ต กบข. ของฉัน', period: `ตั้งแต่ ${thd(SERIES[0].date)}`, r: st.all.irr, sub: 'ผลตอบแทนเฉลี่ยต่อปี (IRR)', gain: st.all.gain, gainLabel: 'กำไรรวม', val: v.value});
   // ทบต้นผลของการย้ายแผนทีละครั้ง: เงินก้อนที่ย้าย เทียบกับถ้าอยู่แผนเดิมจนจบช่วงนั้น
   const ef = eras().filter(e => e.effect && e.effect.oldV > 0 && e.effect.newV > 0);
-  if (ef.length) out.push({k: 'switch', chip: 'ผลการย้ายแผน', title: 'ย้ายแผน กบข. มาแล้ว', period: `${ef.length} ครั้ง`, r: ef.reduce((m, e) => m * e.effect.newV / e.effect.oldV, 1) - 1, sub: `เทียบกับถ้าอยู่แผนเดิมในแต่ละช่วง${ef.some(e => e.effect.approx) ? ' (โดยประมาณ)' : ''}`});
+  if (ef.length) out.push({k: 'switch', chip: 'ผลการย้ายแผน', title: 'ย้ายแผน กบข. มาแล้ว', period: `${ef.length} ครั้ง`, r: ef.reduce((m, e) => m * e.effect.newV / e.effect.oldV, 1) - 1, sub: `เทียบกับถ้าอยู่แผนเดิมในแต่ละช่วง${ef.some(e => e.effect.approx) ? ' (โดยประมาณ)' : ''}`, gain: r2(ef.reduce((a, e) => a + e.effect.newV - e.effect.oldV, 0)), gainLabel: 'ต่างจากอยู่แผนเดิม'});
+  { const s0 = prevPoint(t, 365) || SERIES[0], pts = SERIES.filter(x => x.t >= s0.t); if (pts.length > 20) { const curve = pts.map((x, i) => ({t: x.t, r: i ? (dietz(s0.t, x.t).r ?? 0) : 0})), dd = dietz(s0.t, t), m = 1 + curve[curve.length - 1].r;
+    out.push({k: 'chart', chip: t - pts[0].t >= 360 ? 'กราฟ 1 ปี' : 'กราฟ', title: 'พอร์ต กบข. ของฉัน', period: `${thd(pts[0].date)} – ${thd(end.date)}`, r: m - 1, sub: 'ผลตอบแทนสะสม ไม่นับเงินนำส่ง', curve, gain: dd.gain, val: v.value}); } }
   return {list: out, mix, date: end.date};
+}
+function drawCurve(g, cv, x0, y0, w, h, txt) {
+  const rs = cv.map(p => p.r), lo = Math.min(0, ...rs), hi = Math.max(0, ...rs), pad = (hi - lo) * .08 || .01, a = lo - pad, b = hi + pad, t0 = cv[0].t, t1 = cv[cv.length - 1].t || t0 + 1;
+  const X = t => x0 + 120 + (w - 120) * (t - t0) / Math.max(1, t1 - t0), Y = r => y0 + h - (r - a) / (b - a) * h, up = rs[rs.length - 1] >= 0, col = up ? '#33C474' : '#FF6E6E';
+  g.strokeStyle = '#33405A'; g.lineWidth = 2; g.setLineDash([10, 10]); g.beginPath(); g.moveTo(x0 + 120, Y(0)); g.lineTo(x0 + w, Y(0)); g.stroke(); g.setLineDash([]);
+  txt('0%', x0 + 100, Y(0) + 12, 30, '#8F9BB0', {a: 'right'}); if (Y(0) - Y(hi) > 40) txt(pct(hi), x0 + 100, Y(hi) + 12, 30, '#8F9BB0', {a: 'right'}); if (Y(lo) - Y(0) > 40) txt(pct(lo), x0 + 100, Y(lo) + 12, 30, '#8F9BB0', {a: 'right'});
+  const fill = g.createLinearGradient(0, y0, 0, y0 + h); fill.addColorStop(0, up ? 'rgba(51,196,116,.32)' : 'rgba(255,110,110,.28)'); fill.addColorStop(1, 'rgba(0,0,0,0)');
+  g.beginPath(); cv.forEach((p, i) => i ? g.lineTo(X(p.t), Y(p.r)) : g.moveTo(X(p.t), Y(p.r))); g.lineTo(X(t1), Y(0)); g.lineTo(X(t0), Y(0)); g.closePath(); g.fillStyle = fill; g.fill();
+  g.beginPath(); cv.forEach((p, i) => i ? g.lineTo(X(p.t), Y(p.r)) : g.moveTo(X(p.t), Y(p.r))); g.strokeStyle = col; g.lineWidth = 6; g.lineJoin = 'round'; g.stroke();
+  const e = cv[cv.length - 1]; g.fillStyle = col; g.beginPath(); g.arc(X(e.t), Y(e.r), 11, 0, 7); g.fill();
+  txt(thd(t2d(t0)), x0 + 120, y0 + h + 44, 30, '#8F9BB0'); txt(thd(t2d(t1)), x0 + w, y0 + h + 44, 30, '#8F9BB0', {a: 'right'});
 }
 let SHARE_DAY = 0, SHARE = null; // {k, plans, file}
 async function drawShare() {
@@ -1078,9 +1092,12 @@ async function drawShare() {
   const txt = (t, x, y, size, color, o = {}) => { let z = size; const font = () => { g.font = `${o.w || 500} ${z}px ${o.d ? DF : BF}`; }; font(); while (o.max && g.measureText(t).width > o.max && z > 18) { z -= 2; font(); } g.fillStyle = color; g.textAlign = o.a || 'left'; g.textBaseline = 'alphabetic'; g.fillText(t, x, y); };
   txt('GPF Journal', P, 130, 40, '#8DA5FF', {w: 700, d: 1}); txt(`ข้อมูล ณ ${thd(s.date || D.date)}`, W - P, 130, 32, '#8F9BB0', {a: 'right'});
   txt(s.title, P, 270, 56, '#E7EBF2', {w: 600, d: 1, max: W - P * 2}); txt(s.period, P, 345, 46, '#B1BACA', {max: W - P * 2});
-  txt(pct(s.r), P - 6, 560, 210, up ? '#33C474' : '#FF6E6E', {w: 700, d: 1, max: W - P * 2}); txt(s.sub, P, 630, 36, '#B1BACA', {max: W - P * 2});
+  txt(pct(s.r), P - 6, 560, 210, up ? '#33C474' : '#FF6E6E', {w: 700, d: 1, max: W - P * 2});
+  const money = SHARE.money && s.gain != null ? `${s.gainLabel || 'กำไร'} ${s.gain >= 0 ? '+' : '−'}${nf(Math.abs(s.gain), 0)} บาท${s.val ? ` · พอร์ต ${nf(s.val, 0)} บาท` : ''}` : '';
+  if (money) txt(money, P, 628, 42, s.gain >= 0 ? '#33C474' : '#FF6E6E', {w: 600, d: 1, max: W - P * 2}); txt(s.sub, P, money ? 686 : 630, 36, '#B1BACA', {max: W - P * 2});
   const mix = s.mix || D.mix;
-  if (SHARE.plans && mix.length) {
+  if (s.curve) drawCurve(g, s.curve, P, money ? 730 : 700, W - P * 2, money ? 320 : 350, txt);
+  else if (SHARE.plans && mix.length) {
     const CL = ['#3987e5', '#d95926', '#199e70', '#c98500']; const m = [...mix].sort((a, b) => b.w - a.w); const show = m.slice(0, m.length > 4 ? 3 : 4); if (m.length > 4) show.push({p: null, n: m.length - 3, w: m.slice(3).reduce((a, x) => a + x.w, 0)});
     txt(s.k === 'day' ? 'แผนที่ถือ' : 'แผนที่ถืออยู่ตอนนี้', P, 745, 34, '#8F9BB0'); if (s.k === 'day') { txt('สัดส่วน', W - P - 190, 745, 30, '#8F9BB0', {a: 'right'}); txt('วันนั้น', W - P, 745, 30, '#8F9BB0', {a: 'right'}); } let x = P; const bw = W - P * 2;
     show.forEach((o, i) => { const w = bw * o.w; g.fillStyle = CL[i]; g.fillRect(x, 772, Math.max(2, w - (i < show.length - 1 ? 4 : 0)), 18); x += w; });
@@ -1090,25 +1107,27 @@ async function drawShare() {
   if (qr) { const n = qr.getModuleCount(), cell = Math.floor(148 / n), q0 = W - P - n * cell - 12, q1 = 1116; g.fillStyle = '#fff'; g.fillRect(q0 - 12, q1 - 12, n * cell + 24, n * cell + 24); g.fillStyle = '#0B1019'; for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (qr.isDark(r, k)) g.fillRect(q0 + k * cell, q1 + r * cell, cell, cell); }
   txt('ดูพอร์ต กบข. ของคุณเองได้ฟรี', P, 1158, 42, '#E7EBF2', {w: 600, d: 1, max: 660}); txt('gpf-journal.mathaday.app', P, 1216, 36, '#8DA5FF', {max: 660});
   txt('ไม่ใช่แอปทางการของ กบข. · ผลตอบแทนในอดีตไม่รับประกันอนาคต', P, 1306, 26, '#7F8A9D', {max: W - P * 2});
-  const blob = await new Promise(r => c.toBlob(r, 'image/png')); if (SHARE !== S0 || seq !== SHARE.seq) return; SHARE.file = new File([blob], SHARE.story ? 'gpf-journal-story.png' : 'gpf-journal.png', {type: 'image/png'}); SHARE.text = `${s.title} ${s.period} ${pct(s.r)}\nดูพอร์ต กบข. ของคุณเองได้ฟรีที่ ${SHARE_URL}`;
+  const blob = await new Promise(r => c.toBlob(r, 'image/png')); if (SHARE !== S0 || seq !== SHARE.seq) return; SHARE.file = new File([blob], SHARE.story ? 'gpf-journal-story.png' : 'gpf-journal.png', {type: 'image/png'}); SHARE.text = `${s.title} ${s.period} ${pct(s.r)}${money ? ` (${money})` : ''}\nดูพอร์ต กบข. ของคุณเองได้ฟรีที่ ${SHARE_URL}`;
   const bt = $('#shareGo'); if (bt) { bt.disabled = false; $('#shareSave').disabled = false; }
 }
 function sheetShare(k, day) {
   SHARE_DAY = day ? d2t(day) : 0;
   const D = shareStats(); if (!D.list.length) return toast('ยังไม่มีผลตอบแทนให้แชร์');
-  SHARE = {k: D.list.some(x => x.k === k) ? k : D.list[0].k, plans: store.get('sharePlans', true), story: store.get('shareStory', false), file: null};
+  SHARE = {k: D.list.some(x => x.k === k) ? k : D.list[0].k, plans: store.get('sharePlans', true), story: store.get('shareStory', false), money: store.get('shareMoney', false), file: null};
   openSheet('ทำภาพแชร์', `<div class="stack">
     <div class="chips">${D.list.map(x => `<button class="chip" data-sk="${x.k}" aria-pressed="${x.k === SHARE.k}">${esc(x.chip)}</button>`).join('')}</div>
     <div class="seg" role="group" aria-label="ขนาดภาพ"><button data-sz="0" aria-pressed="${!SHARE.story}">โพสต์ / LINE</button><button data-sz="1" aria-pressed="${!!SHARE.story}">สตอรี่ IG / FB</button></div>
     <canvas id="shareCv" role="img" aria-label="ตัวอย่างภาพแชร์" style="display:block;width:100%;max-width:${SHARE.story ? 240 : 340}px;aspect-ratio:${SHARE.story ? '9/16' : '4/5'};margin:0 auto;border-radius:14px;background:#0B1019"></canvas>
     <label class="row" style="gap:8px"><input type="checkbox" id="sharePl"${SHARE.plans ? ' checked' : ''}> แสดงชื่อแผนและสัดส่วน</label>
-    <p class="note" style="margin:0">ภาพแสดงเฉพาะ % ไม่มีจำนวนเงิน ชื่อ หรือเลขสมาชิก</p>
+    <label class="row" style="gap:8px"><input type="checkbox" id="shareMo"${SHARE.money ? ' checked' : ''}> แสดงจำนวนเงิน (บาท)</label>
+    <p class="note" id="shareNote" style="margin:0">${SHARE.money ? 'ภาพมีจำนวนเงิน ไม่มีชื่อหรือเลขสมาชิก' : 'ภาพแสดงเฉพาะ % ไม่มีจำนวนเงิน ชื่อ หรือเลขสมาชิก'}</p>
     <p class="note" id="storyTip" style="margin:0"${SHARE.story ? '' : ' hidden'}>กดแชร์แล้วเลือก Instagram หรือ Facebook ถ้าไม่มีให้เลือก กดบันทึกรูป แล้วเปิดสตอรี่หรือ Reels ในแอปนั้นและเลือกรูปนี้</p>
     <button class="btn block" id="shareGo" disabled>แชร์</button><button class="btn sec block" id="shareSave" disabled>บันทึกรูป</button></div>`, b => {
     const go = () => drawShare().catch(e => { console.warn(e); toast('สร้างภาพไม่สำเร็จ'); });
     b.querySelectorAll('[data-sk]').forEach(x => x.addEventListener('click', () => { SHARE.k = x.dataset.sk; b.querySelectorAll('[data-sk]').forEach(y => y.setAttribute('aria-pressed', y === x)); go(); }));
     b.querySelectorAll('[data-sz]').forEach(x => x.addEventListener('click', () => { SHARE.story = x.dataset.sz === '1'; store.set('shareStory', SHARE.story); b.querySelectorAll('[data-sz]').forEach(y => y.setAttribute('aria-pressed', y === x)); const cv = $('#shareCv'); cv.style.aspectRatio = SHARE.story ? '9/16' : '4/5'; cv.style.maxWidth = SHARE.story ? '240px' : '340px'; $('#storyTip').hidden = !SHARE.story; go(); }));
     $('#sharePl').addEventListener('change', e => { SHARE.plans = e.target.checked; store.set('sharePlans', SHARE.plans); go(); });
+    $('#shareMo').addEventListener('change', e => { SHARE.money = e.target.checked; store.set('shareMoney', SHARE.money); $('#shareNote').textContent = SHARE.money ? 'ภาพมีจำนวนเงิน ไม่มีชื่อหรือเลขสมาชิก' : 'ภาพแสดงเฉพาะ % ไม่มีจำนวนเงิน ชื่อ หรือเลขสมาชิก'; go(); });
     const save = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(SHARE.file); a.download = SHARE.file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('บันทึกรูปแล้ว'); };
     $('#shareSave').addEventListener('click', () => SHARE.file && save());
     $('#shareGo').addEventListener('click', async () => { if (!SHARE.file) return; if (!navigator.canShare?.({files: [SHARE.file]})) return save(); try { await navigator.share(SHARE.story ? {files: [SHARE.file]} : {files: [SHARE.file], text: SHARE.text}); } catch (e) { if (e?.name !== 'AbortError') save(); } });
