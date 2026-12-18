@@ -1025,7 +1025,7 @@ function renderQuick(el, q) {
     ${q.navDate !== NAVDATES[NAVDATES.length - 1] && since ? `<p class="note" style="margin:8px 0 0">ตั้งแต่คุณกรอกยอดเมื่อ ${thd(q.date)}: <b class="${cls(since.gain)}">${money(since.gain, 2, true)} (${pct(since.r)})</b></p>` : ''}
   </div>
   ${age > 35 ? `<div class="banner info" style="margin-top:8px"><span>กรอกยอดไว้ ${age} วันแล้ว ยอดนี้ยังไม่รวมเงินนำส่งหลังจากนั้น</span><button class="btn ghost" data-act="quickedit" style="margin-left:auto;padding:0 4px;white-space:nowrap">อัปเดตยอด</button></div>` : ''}
-  <button class="btn sec block" data-act="share" style="margin-top:10px">📤 ทำภาพแชร์ (ไม่แสดงจำนวนเงิน)</button>
+  <button class="btn sec block" data-act="share" style="margin-top:10px">📤 แชร์</button>
   <div class="card stack" style="margin-top:12px;border:1.5px solid var(--accent)"><div><div class="eyebrow">ขั้นต่อไป</div><h3>อยากรู้กำไรจริง และการย้ายแผนที่ผ่านมาได้หรือเสียกี่บาท</h3></div>
     <p class="note" style="margin:0">ตัวเลขด้านบนคิดจากยอดที่คุณกรอก ใส่ไฟล์ PDF ของปีล่าสุด 4 ไฟล์จาก My GPF แอปจะคำนวณหน่วยจริง เงินต้น และกำไรให้ ปีก่อนหน้าค่อยเพิ่มทีหลังได้ ไฟล์อ่านในเครื่องคุณ ไม่ส่งไปที่ไหน</p>
     <button class="btn block" data-act="import">นำเข้า PDF</button><button class="btn ghost block" data-act="guide" data-gtab="gpf">📄 ดูวิธีโหลดไฟล์แบบมีรูป</button></div>
@@ -1349,7 +1349,7 @@ function renderHome() {
       <div><div class="k">ต่อปี (IRR${st.all.irrSince ? ' ตั้งแต่ ' + thd(st.all.irrSince) : ''})</div><div class="v ${cls(st.all.irr || 0)}">${pct(st.all.irr)}</div></div>
     </div>
   </div>
-  <button class="btn sec block" data-act="share" style="margin-top:10px">📤 ทำภาพแชร์ผลงาน (ไม่แสดงจำนวนเงิน)</button>
+  <button class="btn sec block" data-act="share" style="margin-top:10px">📤 แชร์</button>
   ${checklistCard(false)}
   <div class="sec-h"><h2>ผลตอบแทนตามช่วงเวลา</h2><button class="link" data-act="explain">วิธีคิด</button></div>
   <div class="periods">${['week', 'month', 'ytd', 'all'].filter(k => st[k]).map(k => { const s = st[k]; return `<button class="period" data-explain="${k}"><span class="k"><span>${s.label}</span><span>›</span></span><span class="v ${cls(s.gain)}">${money(s.gain, 2, true)}</span><span class="p ${cls(s.gain)}">${pct(s.r)}</span><span class="s">${k === 'all' ? 'จากเงินต้น ' + money(s.C, 0) : 'เทียบ ' + thd(s.since)}${s.C && k !== 'all' ? ' · นำส่ง ' + money(s.C, 0) : ''}</span></button>`; }).join('')}</div>
