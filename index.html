@@ -1047,13 +1047,13 @@ const CHARTS = [[7, 'สัปดาห์', 'chartw', 3], [30, 'เดือน
 const LONGS = [3, 5]; // การ์ดผลตอบแทนหลายปี
 // กราฟแท่งรายเดือน/รายปีเป็น % ไม่นับแท่งยอดยกมา เพราะเป็นกำไรสะสมก่อนช่วงไฟล์ ไม่ใช่ของเดือนนั้น
 function barStat(k, year) {
-  const base = {k, title: 'พอร์ต กบข. ของฉัน'}, all = () => { const a = periodStats(SERIES[SERIES.length - 1].t).all; return {r: a.r, gain: a.gain, gainLabel: 'กำไรรวม', val: a.V1, sub: 'กำไรสะสมเทียบเงินต้น ตั้งแต่เริ่ม'}; };
+  const base = {k, title: 'พอร์ต กบข. ของฉัน'}, all = () => { const a = periodStats(SERIES[SERIES.length - 1].t).all; return {r: a.r, gain: a.gain, gainLabel: 'กำไรรวม', val: a.V1, sub: 'กำไรสะสมเทียบเงินต้น ตั้งแต่เริ่ม', a: SERIES[0].t, b: SERIES[SERIES.length - 1].t}; };
   const ok = x => x.r != null && isFinite(x.r), ys = yearRows();
   if (k === 'byear') { const it = ys.filter(ok).map(x => ({l: String(x.y), r: x.r})); return it.length < 2 ? null : {...base, chip: 'รายปี', period: `รายปี ${it[0].l}–${it[it.length - 1].l}`, ...all(), bars: it}; }
   const ms = monthRows().slice(S.ledger?.opening ? 1 : 0).filter(ok);
   if (year === 'all') return ms.length < 2 ? null : {...base, chip: 'รายเดือน ทุกปี', period: `รายเดือน ${MTH[ms[0].m]} ${String(ms[0].y).slice(2)} – ${MTH[ms[ms.length - 1].m]} ${String(ms[ms.length - 1].y).slice(2)}`, ...all(), bars: ms.map((x, i) => ({l: !i || x.y !== ms[i - 1].y ? String(x.y).slice(2) : '', r: x.r}))};
   const y = year || ys[ys.length - 1]?.y, row = ys.find(x => x.y === y), it = ms.filter(x => x.y === y); if (!row || !ok(row) || !it.length) return null;
-  return {...base, chip: `รายเดือน ${y}`, period: `รายเดือน ปี ${y}`, r: row.r, gain: row.gain, val: row.endV, date: row.endP.date, sub: `ผลตอบแทนปี ${y} ไม่นับเงินนำส่ง`, bars: it.map(x => ({l: MTH[x.m], r: x.r}))};
+  return {...base, chip: `รายเดือน ${y}`, period: `รายเดือน ปี ${y}`, r: row.r, gain: row.gain, val: row.endV, date: row.endP.date, a: (prevPoint(d2t(`${y - 1}-12-31`), 0) || SERIES[0]).t, b: row.endP.t, sub: `ผลตอบแทนปี ${y} ไม่นับเงินนำส่ง`, bars: it.map(x => ({l: MTH[x.m], r: x.r}))};
 }
 function shareStats() {
   const out = []; const q = quickGet();
@@ -1072,33 +1072,48 @@ function shareStats() {
   const mix = Object.entries(v.parts).map(([p, o]) => ({p, w: o.value / v.value}));
   { const dt = SHARE_DAY || asOfT(), pv = prevPoint(dt); if (pv && dt - pv.t <= 10) { const d = dietz(pv.t, dt), dv = valueAt(pv.t); // สัดส่วนก่อนวันนั้น เพราะวันย้ายแผนยังได้ผลของแผนเดิม
     if (d.r != null) out.push({...dayStat(d.r, dt, pv.t, Object.entries(dv.parts).map(([p, o]) => ({p, w: o.value / dv.value})), 'พอร์ต กบข. ของฉัน'), gain: d.gain, val: d.V1}); } }
-  if (st.ytd?.r != null) out.push({k: 'ytd', chip: st.ytd.label, title: 'พอร์ต กบข. ของฉัน', period: st.ytd.label, r: st.ytd.r, sub: 'ผลตอบแทน ไม่นับเงินนำส่ง', gain: st.ytd.gain, val: st.ytd.V1});
-  const y1 = prevPoint(t, 365); if (y1 && t - y1.t < 400) { const d = dietz(y1.t, t); if (d.r != null) out.push({k: '1y', chip: '1 ปี', title: 'พอร์ต กบข. ของฉัน', period: '1 ปีที่ผ่านมา', r: d.r, sub: 'ผลตอบแทน ไม่นับเงินนำส่ง', gain: d.gain, val: d.V1}); }
+  if (st.ytd?.r != null) out.push({k: 'ytd', chip: st.ytd.label, title: 'พอร์ต กบข. ของฉัน', period: st.ytd.label, r: st.ytd.r, sub: 'ผลตอบแทน ไม่นับเงินนำส่ง', gain: st.ytd.gain, val: st.ytd.V1, a: st.ytd.a, b: t});
+  const y1 = prevPoint(t, 365); if (y1 && t - y1.t < 400) { const d = dietz(y1.t, t); if (d.r != null) out.push({k: '1y', chip: '1 ปี', title: 'พอร์ต กบข. ของฉัน', period: '1 ปีที่ผ่านมา', r: d.r, sub: 'ผลตอบแทน ไม่นับเงินนำส่ง', gain: d.gain, val: d.V1, a: y1.t, b: t}); }
   // หลายปี: ทบต้นผลตอบแทนทีละ 1 ปี (วิธีเดียวกับการ์ด 1 ปี) ขาดได้ไม่เกิน 45 วัน เพราะไฟล์ My GPF เริ่มที่สิ้นปี และแสดงวันที่จริงในภาพ
   for (const n of LONGS) { const want = t - Math.round(n * 365.25); let s0 = prevPoint(want, 0); if (!s0 && SERIES[0].t - want <= 45) s0 = SERIES[0]; if (!s0 || want - s0.t > 100) continue;
     const ts = [t]; for (let i = 1; i < n; i++) { const p = prevPoint(t - Math.round(i * 365.25), 0); if (p && p.t > s0.t && p.t < ts[0]) ts.unshift(p.t); } ts.unshift(s0.t);
     let m = 1, gain = 0, ok = true; for (let i = 1; i < ts.length; i++) { const d = dietz(ts[i - 1], ts[i]); if (d.r == null) { ok = false; break; } m *= 1 + d.r; gain += d.gain; } if (!ok || m <= 0) continue;
-    out.push({k: n + 'y', chip: `${n} ปี`, title: 'พอร์ต กบข. ของฉัน', period: `${n} ปี (${thd(s0.date)} – ${thd(end.date)})`, r: m - 1, sub: `เฉลี่ย ${pct(m ** (365.25 / (t - s0.t)) - 1)} ต่อปี ไม่นับเงินนำส่ง`, gain: r2(gain), val: v.value}); }
-  if (st.all.irr != null && t - SERIES[0].t >= 365) out.push({k: 'irr', chip: 'เฉลี่ยต่อปี', title: 'พอร์ต กบข. ของฉัน', period: `ตั้งแต่ ${thd(SERIES[0].date)}`, r: st.all.irr, sub: 'ผลตอบแทนเฉลี่ยต่อปี (IRR)', gain: st.all.gain, gainLabel: 'กำไรรวม', val: v.value});
+    out.push({k: n + 'y', chip: `${n} ปี`, title: 'พอร์ต กบข. ของฉัน', period: `${n} ปี (${thd(s0.date)} – ${thd(end.date)})`, r: m - 1, sub: `เฉลี่ย ${pct(m ** (365.25 / (t - s0.t)) - 1)} ต่อปี ไม่นับเงินนำส่ง`, gain: r2(gain), val: v.value, a: s0.t, b: t}); }
+  if (st.all.irr != null && t - SERIES[0].t >= 365) out.push({k: 'irr', chip: 'เฉลี่ยต่อปี', title: 'พอร์ต กบข. ของฉัน', period: `ตั้งแต่ ${thd(SERIES[0].date)}`, r: st.all.irr, sub: 'ผลตอบแทนเฉลี่ยต่อปี (IRR)', gain: st.all.gain, gainLabel: 'กำไรรวม', val: v.value, a: SERIES[0].t, b: t});
   // ทบต้นผลของการย้ายแผนทีละครั้ง: เงินก้อนที่ย้าย เทียบกับถ้าอยู่แผนเดิมจนจบช่วงนั้น
   const ef = eras().filter(e => e.effect && e.effect.oldV > 0 && e.effect.newV > 0);
-  if (ef.length) out.push({k: 'switch', chip: 'ผลการย้ายแผน', title: 'ย้ายแผน กบข. มาแล้ว', period: `${ef.length} ครั้ง`, r: ef.reduce((m, e) => m * e.effect.newV / e.effect.oldV, 1) - 1, sub: `เทียบกับถ้าอยู่แผนเดิมในแต่ละช่วง${ef.some(e => e.effect.approx) ? ' (โดยประมาณ)' : ''}`, gain: r2(ef.reduce((a, e) => a + e.effect.newV - e.effect.oldV, 0)), gainLabel: 'ต่างจากอยู่แผนเดิม'});
+  if (ef.length) out.push({k: 'switch', chip: 'ผลการย้ายแผน', title: 'ย้ายแผน กบข. มาแล้ว', period: `${ef.length} ครั้ง`, r: ef.reduce((m, e) => m * e.effect.newV / e.effect.oldV, 1) - 1, sub: `เทียบกับถ้าอยู่แผนเดิมในแต่ละช่วง${ef.some(e => e.effect.approx) ? ' (โดยประมาณ)' : ''}`, gain: r2(ef.reduce((a, e) => a + e.effect.newV - e.effect.oldV, 0)), gainLabel: 'ต่างจากอยู่แผนเดิม', a: SERIES[0].t, b: t});
   for (const [n, l, k, min] of CHARTS) { const s0 = prevPoint(t, n) || (n > 300 ? SERIES[0] : null); if (!s0 || t - s0.t > n * 2 + 7) continue; const pts = SERIES.filter(x => x.t >= s0.t); if (pts.length < min) continue;
     const curve = pts.map((x, i) => ({t: x.t, r: i ? (dietz(s0.t, x.t).r ?? 0) : 0})), dd = dietz(s0.t, t);
-    out.push({k, chip: n > 300 && t - s0.t < 360 ? 'กราฟ' : `กราฟ 1 ${l}`, title: 'พอร์ต กบข. ของฉัน', period: `${thd(s0.date)} – ${thd(end.date)}`, r: curve[curve.length - 1].r, sub: 'ผลตอบแทนสะสม ไม่นับเงินนำส่ง', curve, gain: dd.gain, val: v.value}); }
+    out.push({k, chip: n > 300 && t - s0.t < 360 ? 'กราฟ' : `กราฟ 1 ${l}`, title: 'พอร์ต กบข. ของฉัน', period: `${thd(s0.date)} – ${thd(end.date)}`, r: curve[curve.length - 1].r, sub: 'ผลตอบแทนสะสม ไม่นับเงินนำส่ง', curve, gain: dd.gain, val: v.value, a: s0.t, b: t}); }
   for (const b of [barStat('bmonth', SHARE_YEAR), barStat('byear')]) if (b) out.push(b);
   return {list: out, mix, date: end.date};
 }
-function drawCurve(g, cv, x0, y0, w, h, txt) {
+function drawCurve(g, cv, x0, y0, w, h, txt, marks = []) {
   const rs = cv.map(p => p.r), lo = Math.min(0, ...rs), hi = Math.max(0, ...rs), pad = (hi - lo) * .08 || .01, a = lo - pad, b = hi + pad, t0 = cv[0].t, t1 = cv[cv.length - 1].t || t0 + 1;
   const X = t => x0 + 120 + (w - 120) * (t - t0) / Math.max(1, t1 - t0), Y = r => y0 + h - (r - a) / (b - a) * h, up = rs[rs.length - 1] >= 0, col = up ? '#33C474' : '#FF6E6E';
   g.strokeStyle = '#33405A'; g.lineWidth = 2; g.setLineDash([10, 10]); g.beginPath(); g.moveTo(x0 + 120, Y(0)); g.lineTo(x0 + w, Y(0)); g.stroke(); g.setLineDash([]);
+  g.strokeStyle = '#8DA5FF'; g.setLineDash([5, 7]); for (const m of marks) { g.beginPath(); g.moveTo(X(m), y0); g.lineTo(X(m), y0 + h); g.stroke(); } g.setLineDash([]);
   txt('0%', x0 + 100, Y(0) + 12, 30, '#8F9BB0', {a: 'right'}); if (Y(0) - Y(hi) > 40) txt(pct(hi), x0 + 100, Y(hi) + 12, 30, '#8F9BB0', {a: 'right'}); if (Y(lo) - Y(0) > 40) txt(pct(lo), x0 + 100, Y(lo) + 12, 30, '#8F9BB0', {a: 'right'});
   const fill = g.createLinearGradient(0, y0, 0, y0 + h); fill.addColorStop(0, up ? 'rgba(51,196,116,.32)' : 'rgba(255,110,110,.28)'); fill.addColorStop(1, 'rgba(0,0,0,0)');
   g.beginPath(); cv.forEach((p, i) => i ? g.lineTo(X(p.t), Y(p.r)) : g.moveTo(X(p.t), Y(p.r))); g.lineTo(X(t1), Y(0)); g.lineTo(X(t0), Y(0)); g.closePath(); g.fillStyle = fill; g.fill();
   g.beginPath(); cv.forEach((p, i) => i ? g.lineTo(X(p.t), Y(p.r)) : g.moveTo(X(p.t), Y(p.r))); g.strokeStyle = col; g.lineWidth = 6; g.lineJoin = 'round'; g.stroke();
   const e = cv[cv.length - 1]; g.fillStyle = col; if (cv.length <= 12) for (const p of cv) { g.beginPath(); g.arc(X(p.t), Y(p.r), 7, 0, 7); g.fill(); } g.beginPath(); g.arc(X(e.t), Y(e.r), 11, 0, 7); g.fill();
   txt(thd(t2d(t0)), x0 + 120, y0 + h + 44, 30, '#8F9BB0'); txt(thd(t2d(t1)), x0 + w, y0 + h + 44, 30, '#8F9BB0', {a: 'right'});
+}
+// แบ่งช่วงที่แชร์ตามวันที่ย้ายแผน: แผนที่ถือหลังย้าย + กำไรขาดทุนของช่วงนั้น (รวมทุกช่วงเป็นบาทเท่ากับกำไรของทั้งการ์ด)
+function shareSegs(a, b, max, short) { // short: ชื่อสั้น ใช้ตอนที่แถวต้องใส่ทั้งบาทและ %
+  if (a == null || quickGet()) return []; const cut = [a, ...SW.map(x => x.t).filter(t => t > a && t < b), b]; if (cut.length < 3) return [];
+  const name = t => { const v = valueAt(t), m = Object.entries(v.parts).map(([p, o]) => ({p, w: o.value / v.value})).sort((x, y) => y.w - x.w), top = short && m.length > 2 ? m.slice(0, 1) : m.length > 3 ? m.slice(0, 2) : m; return m.length === 1 ? 'แผน' + sh(m[0].p) : top.map(x => `${sh(x.p)} ${Math.round(x.w * 100)}%`).join(' + ') + (m.length > top.length ? ` + อีก ${m.length - top.length} แผน` : ''); };
+  let out = cut.slice(1).map((e, i) => { const d = dietz(cut[i], e); return {a: cut[i], b: e, name: name(cut[i]), gain: d.gain, r: d.r}; });
+  if (out.length > max) { const n = out.length - max + 1, old = out.slice(0, n); out = [{a, b: old[n - 1].b, name: `${n} ช่วงก่อนหน้า`, gain: r2(old.reduce((x, o) => x + o.gain, 0)), r: old.some(o => o.r == null) ? null : old.reduce((m, o) => m * (1 + o.r), 1) - 1}, ...out.slice(n)]; }
+  return out;
+}
+function drawSegs(g, segs, x0, y0, w, tight, money, txt) {
+  const col = v => v >= 0 ? '#33C474' : '#FF6E6E', amt = o => `${o.gain >= 0 ? '+' : '−'}${nf(Math.abs(o.gain), 0)} บาท`;
+  if (tight) return segs.forEach((o, i) => { const y = y0 + i * 44, r = (money ? amt(o) + '  ' : '') + pct(o.r); g.font = '600 30px "IBM Plex Sans Thai",sans-serif'; const rw = g.measureText(r).width; txt(r, x0 + w, y, 30, col(o.gain), {a: 'right', w: 600}); txt(thd(t2d(o.a)), x0, y, 26, '#8F9BB0'); txt(o.name, x0 + 150, y, 30, '#E7EBF2', {max: w - 150 - rw - 24}); });
+  txt('แผนที่ถือแต่ละช่วง', x0, y0, 32, '#8F9BB0'); txt('กำไร/ขาดทุนช่วงนั้น', x0 + w, y0, 28, '#8F9BB0', {a: 'right'});
+  const st = segs.length > 3 ? 74 : 92; segs.forEach((o, i) => { const y = y0 + 50 + i * st; txt(o.name, x0, y, 36, '#E7EBF2', {max: w - 200}); txt(pct(o.r), x0 + w, y, 38, col(o.gain), {a: 'right', w: 600}); txt(`${thd(t2d(o.a))} – ${thd(t2d(o.b))}`, x0, y + 33, 26, '#8F9BB0'); if (money) txt(amt(o), x0 + w, y + 33, 26, col(o.gain), {a: 'right'}); });
 }
 function drawBars(g, it, x0, y0, w, h, txt) {
   const n = it.length, vals = n <= 12, top = vals ? 40 : 10, rs = it.map(p => p.r), hi = Math.max(0, ...rs), lo = Math.min(0, ...rs), span = hi - lo || .01;
@@ -1120,11 +1135,14 @@ async function drawShare() {
   const txt = (t, x, y, size, color, o = {}) => { let z = size; const font = () => { g.font = `${o.w || 500} ${z}px ${o.d ? DF : BF}`; }; font(); while (o.max && g.measureText(t).width > o.max && z > 18) { z -= 2; font(); } g.fillStyle = color; g.textAlign = o.a || 'left'; g.textBaseline = 'alphabetic'; g.fillText(t, x, y); };
   txt('GPF Journal', P, 130, 40, '#8DA5FF', {w: 700, d: 1}); txt(`ข้อมูล ณ ${thd(s.date || D.date)}`, W - P, 130, 32, '#8F9BB0', {a: 'right'});
   txt(s.title, P, 270, 56, '#E7EBF2', {w: 600, d: 1, max: W - P * 2}); txt(s.period, P, 345, 46, '#B1BACA', {max: W - P * 2});
-  txt(pct(s.r), P - 6, 560, 210, up ? '#33C474' : '#FF6E6E', {w: 700, d: 1, max: W - P * 2});
+  const graph = !!(s.curve || s.bars), segs = SHARE.plans ? shareSegs(s.a, s.b, 4, graph && SHARE.money) : [], tight = graph && segs.length > 0; // กราฟ + หลายช่วง: ย่อตัวเลขใหญ่ให้มีที่ใส่แผน
+  txt(pct(s.r), P - (tight ? 4 : 6), tight ? 478 : 560, tight ? 140 : 210, up ? '#33C474' : '#FF6E6E', {w: 700, d: 1, max: W - P * 2});
   const money = SHARE.money && s.gain != null ? `${s.gainLabel || 'กำไร'} ${s.gain >= 0 ? '+' : '−'}${nf(Math.abs(s.gain), 0)} บาท${s.val ? ` · พอร์ต ${nf(s.val, 0)} บาท` : ''}` : '';
-  if (money) txt(money, P, 628, 42, s.gain >= 0 ? '#33C474' : '#FF6E6E', {w: 600, d: 1, max: W - P * 2}); txt(s.sub, P, money ? 686 : 630, 36, '#B1BACA', {max: W - P * 2});
+  if (money) txt(money, P, tight ? 534 : 628, tight ? 38 : 42, s.gain >= 0 ? '#33C474' : '#FF6E6E', {w: 600, d: 1, max: W - P * 2}); txt(s.sub, P, tight ? (money ? 580 : 534) : money ? 686 : 630, tight ? 32 : 36, '#B1BACA', {max: W - P * 2});
   const mix = s.mix || D.mix;
-  if (s.bars) drawBars(g, s.bars, P, money ? 720 : 680, W - P * 2, money ? 290 : 330, txt);
+  if (tight) { const y0 = money ? 606 : 566, h = 1046 - segs.length * 44 - 46 - y0; if (s.bars) drawBars(g, s.bars, P, y0, W - P * 2, h, txt); else drawCurve(g, s.curve, P, y0, W - P * 2, h, txt, segs.slice(1).map(x => x.a)); drawSegs(g, segs, P, y0 + h + 92, W - P * 2, true, !!money, txt); }
+  else if (segs.length && s.k !== 'day') drawSegs(g, segs, P, 745, W - P * 2, false, !!money, txt);
+  else if (s.bars) drawBars(g, s.bars, P, money ? 720 : 680, W - P * 2, money ? 290 : 330, txt);
   else if (s.curve) drawCurve(g, s.curve, P, money ? 730 : 700, W - P * 2, money ? 280 : 310, txt);
   else if (SHARE.plans && mix.length) {
     const CL = ['#3987e5', '#d95926', '#199e70', '#c98500']; const m = [...mix].sort((a, b) => b.w - a.w); const show = m.slice(0, m.length > 4 ? 3 : 4); if (m.length > 4) show.push({p: null, n: m.length - 3, w: m.slice(3).reduce((a, x) => a + x.w, 0)});
