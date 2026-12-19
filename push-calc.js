@@ -1,7 +1,8 @@
 /* ข้อความแจ้งเตือน NAV: คำนวณในเครื่องผู้ใช้ ทั้งใน sw.js (ตอนได้สัญญาณ) และในแอป (ตัวอย่าง)
    nav  = {'2569-12-15': {values: {แผน: ราคา}}}  (data/nav.json)
-   snap = {units: {แผน: หน่วย}, names: {แผน: ชื่อสั้น}, money, drop, dropUntil, peaks: {แผน: {v, d}}, notified, alerted: {แผน: true}}
-   คืน {title, body, snap} · ไม่แตะเครือข่ายหรือหน้าจอ (ทดสอบด้วย scripts/test-extras.mjs) */
+   snap = {units: {แผน: หน่วย}, names: {แผน: ชื่อสั้น}, money, drop, until, peaks: {แผน: {v, d}}, notified, alerted: {แผน: true}}
+   until = วันหมดสิทธิ์ Pro (ไม่ใส่ = ไม่ตรวจ ใช้ตอนแสดงตัวอย่าง)
+   คืน {title, body, snap, ended} · ended = หมดสิทธิ์แล้ว ให้ sw.js เลิกรับสัญญาณ · ไม่แตะเครือข่ายหรือหน้าจอ (ทดสอบด้วย scripts/test-extras.mjs) */
 (function (root) {
   const MTH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
   const DROP_DAYS = 90; // จุดสูงสุดย้อนหลังกี่วัน
@@ -11,6 +12,7 @@
   const r2 = x => Math.round((x + Number.EPSILON) * 100) / 100;
   const sign = x => x > 0 ? '+' : x < 0 ? '−' : '';
   function pushMessage(nav, snap, now) {
+    if (snap?.until <= now) return {title: 'แจ้งเตือน NAV หยุดแล้ว', body: 'สิทธิ์ Pro ครบกำหนด ถ้าต่ออายุแล้ว เปิดแอปหนึ่งครั้งเพื่อรับแจ้งเตือนต่อ', snap, ended: true};
     const dates = Object.keys(nav || {}).filter(d => nav[d]?.values).sort(), D = dates[dates.length - 1];
     const plain = {title: D ? `NAV ${short(D)} ออกแล้ว` : 'NAV ใหม่ออกแล้ว', body: 'เปิดแอปดูพอร์ตของคุณ', snap};
     const plans = Object.keys(snap?.units || {}); if (!D || !plans.length) return plain;
@@ -24,7 +26,7 @@
       const cur = at(p, D); let peak = next.peaks[p]; if (peak && day(D) - day(peak.d) > DROP_DAYS) peak = null;
       for (const d of dates) { const v = nav[d].values[p]; if (v > 0 && day(D) - day(d) <= DROP_DAYS && (!peak || v > peak.v)) peak = {v, d}; }
       if (!peak) continue; next.peaks[p] = peak; const down = (1 - cur / peak.v) * 100;
-      if (!(snap.drop > 0) || !(snap.dropUntil > now)) continue;
+      if (!(snap.drop > 0)) continue;
       if (down >= snap.drop) { if (!next.alerted[p]) { next.alerted[p] = true; drops.push(`⚠️ แผน${name(p)}ลง ${fmt(down, 1)}% จากจุดสูงสุดใน ${DROP_DAYS} วัน (ตั้งเตือนไว้ ${snap.drop}%)`); } }
       else if (down < snap.drop * .8) delete next.alerted[p]; // ฟื้นพอแล้ว ลงรอบใหม่ค่อยเตือนอีก
     }

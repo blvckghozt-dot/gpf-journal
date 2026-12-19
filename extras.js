@@ -121,7 +121,7 @@ function reportCard() {
     <div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn" data-act="report" data-y="${y}">ดูรายงาน</button>${miss ? '<button class="btn sec" data-act="import">นำเข้า PDF</button>' : ''}<button class="btn ghost" data-act="rpthide" data-y="${y}">ซ่อน</button></div></div>`;
 }
 
-/* ---------- แจ้งเตือน NAV ---------- */
+/* ---------- แจ้งเตือน NAV (Pro ทั้งหมด · คนใช้ฟรีเห็นตัวอย่างจากพอร์ตตัวเอง) ---------- */
 // เซิร์ฟเวอร์เก็บแค่ที่อยู่สำหรับส่งสัญญาณ "มี NAV ใหม่" ไม่รู้ว่าเป็นใครหรือมีเงินเท่าไร
 // หน่วยและแผนอยู่ใน Cache ของเครื่องนี้ ให้ sw.js คำนวณข้อความเอง (push-calc.js)
 const accApi = () => /^(localhost|127\.)/.test(location.hostname) ? store.get('devAcc', PRO_ACC) : PRO_ACC;
@@ -139,7 +139,7 @@ const Push = {
     if (!this.on() || !('caches' in window) || !NAVDATES.length) return;
     const c = await caches.open('gpfj-push'), hit = await c.match('/push-snap'), old = hit ? await hit.json().catch(() => ({})) : {}, f = this.cfg(), units = this.holdings(), end = navLastT(), peaks = {};
     for (const p of Object.keys(units)) for (const n of NAV[p] || []) if (n.t >= end - DROP_DAYS && n.t <= end && (!peaks[p] || n.v > peaks[p].v)) peaks[p] = {v: n.v, d: n.d};
-    const s = {units, names: Object.fromEntries(Object.keys(units).map(p => [p, sh(p)])), peaks, money: f.money && !HIDE, drop: +f.drop || 0, dropUntil: Math.max(PRO_START, store.get('pro', null)?.expires || 0), notified: old.notified || NAVDATES[NAVDATES.length - 1], alerted: old.drop === +f.drop ? old.alerted || {} : {}};
+    const s = {units, names: Object.fromEntries(Object.keys(units).map(p => [p, sh(p)])), peaks, money: f.money && !HIDE, drop: +f.drop || 0, until: Math.max(PRO_START, store.get('pro', null)?.expires || 0), notified: old.notified || NAVDATES[NAVDATES.length - 1], alerted: old.drop === +f.drop ? old.alerted || {} : {}};
     await c.put('/push-snap', new Response(JSON.stringify(s), {headers: {'Content-Type': 'application/json'}})); },
   async post(path, body) { const r = await fetch(accApi() + path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'HTTP ' + r.status); },
   async enable() {
@@ -153,28 +153,29 @@ const Push = {
   async disable() {
     store.set('push', {...this.cfg(), on: false}); try { await caches.delete('gpfj-push'); } catch {}
     const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); if (sub) { await this.post('/api/push/off', {endpoint: sub.endpoint}).catch(() => {}); await sub.unsubscribe(); } },
-  async renew() { // สัปดาห์ละครั้ง: ยืนยันที่อยู่ล่าสุดกับเซิร์ฟเวอร์ (เบราว์เซอร์เปลี่ยนที่อยู่เองได้)
-    if (!this.on() || !this.can() || Notification.permission !== 'granted' || Date.now() - (this.cfg().at || 0) < 7 * 864e5) return; try { await this.enable(); } catch (e) { console.warn(e); } },
+  async renew() { // สัปดาห์ละครั้ง: ยืนยันที่อยู่ล่าสุดกับเซิร์ฟเวอร์ (เบราว์เซอร์เปลี่ยนที่อยู่เองได้) · ต่ออายุ Pro แล้ว: เปิดให้ใหม่เอง
+    if (!isPro() || !this.on() || !this.can() || Notification.permission !== 'granted') return; try { if (Date.now() - (this.cfg().at || 0) < 7 * 864e5 && await (await navigator.serviceWorker.ready).pushManager.getSubscription()) return; await this.enable(); } catch (e) { console.warn(e); } },
 };
 function sheetPush() {
-  const f = Push.cfg(), ios = ENV.ios && !ENV.standalone();
+  const f = Push.cfg(), ios = ENV.ios && !ENV.standalone(), units = Push.holdings(), ex = Object.keys(units).length ? pushMessage(S.navFile || {}, {units, money: f.money && !HIDE, drop: 0}, Date.now()) : null;
+  const demo = ex ? `<div class="card" style="background:var(--surface-2)"><div class="eyebrow">ตัวอย่างจากพอร์ตของคุณ</div><b>${esc(ex.title)}</b><div class="note" style="white-space:pre-line">${esc(ex.body)}</div></div>` : '<div class="banner info"><span>ใส่ยอดและแผนในหน้าแรกก่อน แจ้งเตือนจึงจะบอกกำไรขาดทุนได้</span></div>';
+  if (!isPro()) return openSheet('แจ้งเตือน NAV', `<div class="stack">${demo}${ios ? '<p class="note" style="margin:0">iPhone และ iPad ต้องใช้ iOS 16.4 ขึ้นไป และติดตั้งแอปลงหน้าจอโฮมก่อน จึงจะรับแจ้งเตือนได้</p>' : Push.can() ? '' : '<p class="note" style="margin:0">เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือน ต้องเปิดด้วย Chrome หรือติดตั้งแอปลงหน้าจอก่อน</p>'}${proCard('push')}</div>`);
   if (ios || !Push.can()) return openSheet('แจ้งเตือน NAV', `<div class="stack"><p style="margin:0">${ios ? 'iPhone และ iPad ต้องติดตั้ง GPF Journal ลงหน้าจอโฮมก่อน (iOS 16.4 ขึ้นไป) แล้วเปิดแอปจากไอคอนบนหน้าจอ จึงจะเปิดแจ้งเตือนได้' : 'เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือน ลองเปิดด้วย Chrome หรือติดตั้งแอปลงหน้าจอ'}</p>${ios ? '<p class="note" style="margin:0">ข้อมูลใน Safari อาจไม่ตามไปในแอปที่ติดตั้ง ให้กดสำรองข้อมูลในตั้งค่าก่อน แล้วกู้คืนในแอป</p>' : ''}<button class="btn block" data-act="guide" data-gtab="install">📲 ดูวิธีติดตั้ง</button></div>`);
-  const units = Push.holdings(), ex = Object.keys(units).length ? pushMessage(S.navFile || {}, {units, money: f.money && !HIDE, drop: 0}, Date.now()) : null;
   openSheet('แจ้งเตือน NAV', `<div class="stack">
     <p style="margin:0">เมื่อ กบข. ประกาศ NAV ใหม่ แอปจะแจ้งว่าพอร์ตได้หรือเสียเท่าไร</p>
-    ${ex ? `<div class="card" style="background:var(--surface-2)"><div class="eyebrow">ตัวอย่าง</div><b>${esc(ex.title)}</b><div class="note" style="white-space:pre-line">${esc(ex.body)}</div></div>` : '<div class="banner info"><span>ใส่ยอดและแผนในหน้าแรกก่อน แจ้งเตือนจึงจะบอกกำไรขาดทุนได้</span></div>'}
+    ${demo}
     <label class="row" style="gap:8px"><input type="checkbox" id="puMo"${f.money ? ' checked' : ''}> แสดงจำนวนเงินในแจ้งเตือน (เห็นบนหน้าจอล็อก)</label>
-    <div class="field"><label for="puDrop">เตือนเมื่อแผนที่ถือลงจากจุดสูงสุดใน ${DROP_DAYS} วัน${isPro() ? '' : ' (Pro)'}</label><select class="inp" id="puDrop"${isPro() ? '' : ' disabled'}><option value="0">ไม่เตือน</option>${DROPS.map(x => `<option value="${x}"${isPro() && +f.drop === x ? ' selected' : ''}>ตั้งแต่ ${x}%</option>`).join('')}</select>${isPro() ? '' : `<a class="link" href="${accReturn('/pricing')}">ดูราคา / สมัคร Pro</a>`}</div>${PRO_SOON().replace('ใช้ฟรี', 'เตือนแผนลงใช้ฟรี')}
+    <div class="field"><label for="puDrop">เตือนเมื่อแผนที่ถือลงจากจุดสูงสุดใน ${DROP_DAYS} วัน</label><select class="inp" id="puDrop"><option value="0">ไม่เตือน</option>${DROPS.map(x => `<option value="${x}"${+f.drop === x ? ' selected' : ''}>ตั้งแต่ ${x}%</option>`).join('')}</select></div>${PRO_SOON()}
     <button class="btn ${Push.on() ? 'sec' : ''} block" id="puGo">${Push.on() ? 'ปิดแจ้งเตือน' : '🔔 เปิดแจ้งเตือน'}</button>
     <p class="note" style="margin:0">ยอดเงินและแผนของคุณไม่ถูกส่งออกจากเครื่อง เซิร์ฟเวอร์ส่งแค่สัญญาณว่ามี NAV ใหม่ แล้วเครื่องคุณคำนวณเอง · กบข. มักประกาศ NAV ช้ากว่าวันจริง 2–5 วัน</p></div>`, () => {
-    const keep = () => { store.set('push', {...Push.cfg(), money: $('#puMo').checked, ...(isPro() ? {drop: +$('#puDrop').value} : {})}); Push.snap().catch(console.warn); };
+    const keep = () => { store.set('push', {...Push.cfg(), money: $('#puMo').checked, drop: +$('#puDrop').value}); Push.snap().catch(console.warn); };
     $('#puMo').addEventListener('change', () => { keep(); sheetPush(); }); $('#puDrop').addEventListener('change', keep);
     $('#puGo').addEventListener('click', async e => { const bt = e.currentTarget, on = Push.on(); bt.disabled = true; try { keep(); if (on) await Push.disable(); else await Push.enable(); toast(on ? 'ปิดแจ้งเตือนแล้ว' : 'เปิดแจ้งเตือนแล้ว'); closeSheet(); render(); } catch (err) { bt.disabled = false; toast(String(err.message || err)); } });
   });
 }
 function pushCard() { // หน้าแรก: ชวนเปิด ซ่อนได้
   if (!SA || !Push.key || Push.on() || store.get('pushHide', false) || (typeof Notification !== 'undefined' && Notification.permission === 'denied') || (!Push.can() && !ENV.ios)) return '';
-  return `<div class="banner info" id="pushCard" style="margin-top:8px"><span>🔔 ให้แอปแจ้งเมื่อ NAV ออก ว่าพอร์ตได้หรือเสียกี่บาท</span><span style="margin-left:auto;white-space:nowrap"><button class="btn ghost" data-act="push" style="padding:0 4px">เปิด</button> <button class="btn ghost" data-act="pushhide" style="padding:0 4px">ซ่อน</button></span></div>`;
+  return `<div class="banner info" id="pushCard" style="margin-top:8px"><span>🔔 ให้แอปแจ้งเมื่อ NAV ออก ว่าพอร์ตได้หรือเสียกี่บาท</span><span style="margin-left:auto;white-space:nowrap"><button class="btn ghost" data-act="push" style="padding:0 4px">${isPro() ? 'เปิด' : 'ดูตัวอย่าง (Pro)'}</button> <button class="btn ghost" data-act="pushhide" style="padding:0 4px">ซ่อน</button></span></div>`;
 }
 
 /* ---------- ชวนเพื่อน: เพื่อนนำเข้าข้อมูลสำเร็จ ได้ Pro เพิ่มทั้งคู่ 30 วัน ---------- */

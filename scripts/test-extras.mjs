@@ -9,7 +9,7 @@ const {pushMessage, avgCost} = ctx, near = (a, b) => assert.ok(Math.abs(a - b) <
 /* ---------- แจ้งเตือน ---------- */
 const now = Date.parse('2027-01-10T10:00:00+07:00'), later = now + 1e9;
 const nav = {'2569-12-30': {values: {ก: 10, ข: 20}}, '2570-01-05': {values: {ก: 11, ข: 20}}, '2570-01-06': {values: {ก: 10.45, ข: 20}}};
-const snap = {units: {ก: 100, ข: 10}, names: {ก: 'กอ'}, money: true, drop: 5, dropUntil: later, peaks: {}, notified: '2570-01-05', alerted: {}};
+const snap = {units: {ก: 100, ข: 10}, names: {ก: 'กอ'}, money: true, drop: 5, until: later, peaks: {}, notified: '2570-01-05', alerted: {}};
 let m = pushMessage(nav, snap, now);
 assert.equal(m.title, 'NAV 6 ม.ค.: −55.00 บาท (−4.23%)'); assert.match(m.body, /ขาดทุนเทียบ NAV 5 ม\.ค\./); assert.match(m.body, /แผนกอลง 5\.0% จากจุดสูงสุด/);
 assert.equal(m.snap.notified, '2570-01-06'); assert.equal(m.snap.alerted.ก, true); assert.equal(snap.alerted.ก, undefined);
@@ -18,7 +18,7 @@ assert.doesNotMatch(pushMessage(nav2, m.snap, now).body, /⚠️/, 'ลงต่
 const up = pushMessage({...nav2, '2570-01-08': {values: {ก: 10.9, ข: 20}}}, m.snap, now); assert.equal(up.snap.alerted.ก, undefined, 'ฟื้นแล้วเริ่มนับใหม่');
 assert.match(pushMessage(nav, {...snap, notified: '2569-12-30'}, now).title, /\+45\.00 บาท/, 'ข้ามวัน: รวมทุกวันที่ขาดไป');
 assert.equal(pushMessage(nav, {...snap, money: false}, now).title, 'NAV 6 ม.ค.: พอร์ต −4.23%');
-assert.doesNotMatch(pushMessage(nav, {...snap, dropUntil: now - 1}, now).body, /⚠️/, 'ไม่มี Pro ไม่เตือนแผนลง');
+const end = pushMessage(nav, {...snap, until: now - 1}, now); assert.equal(end.ended, true); assert.doesNotMatch(end.title + end.body, /\d|⚠️/, 'หมด Pro: ไม่บอกยอด ไม่เตือนแผนลง'); assert.equal(m.ended, undefined); assert.match(pushMessage(nav, {...snap, until: undefined}, now).title, /55\.00/, 'ตัวอย่างไม่ตรวจสิทธิ์');
 assert.doesNotMatch(pushMessage(nav, {...snap, drop: 0}, now).body, /⚠️/);
 assert.match(pushMessage(nav, {...snap, drop: 10, peaks: {ก: {v: 12, d: '2569-12-01'}}}, now).body, /ลง 12\.9%/, 'ใช้จุดสูงสุดที่แอปเก็บไว้');
 assert.doesNotMatch(pushMessage(nav, {...snap, drop: 10, peaks: {ก: {v: 12, d: '2569-09-01'}}}, now).body, /⚠️/, 'จุดสูงสุดเก่ากว่า 90 วันไม่นับ');

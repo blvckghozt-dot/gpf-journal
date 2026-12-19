@@ -18,6 +18,7 @@ async function navPush() {
     const j = await (await fetch('./data/nav.json', { cache: 'no-cache' })).json(); m = pushMessage(j.nav || j, snap, Date.now());
   } catch (e) { console.warn(e); }
   await self.registration.showNotification(m.title, { body: m.body, tag: 'nav', icon: './icons/icon-192.png?v=2', badge: './icons/icon-192.png?v=2', lang: 'th' });
+  if (m.ended) { await (await self.registration.pushManager.getSubscription())?.unsubscribe(); return; } // หมดสิทธิ์ Pro: บอกครั้งเดียวแล้วเลิกรับ เซิร์ฟเวอร์ลบที่อยู่เองเมื่อส่งไม่ถึง
   if (c && snap && m.snap) await c.put('/push-snap', new Response(JSON.stringify(m.snap), { headers: { 'Content-Type': 'application/json' } }));
 }
 self.addEventListener('push', e => e.waitUntil(navPush()));
