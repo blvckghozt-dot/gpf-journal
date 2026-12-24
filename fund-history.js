@@ -1,9 +1,10 @@
 /* ประวัติราคา NAV รายวันของแต่ละแผน (เปิดจากชื่อแผนในตารางหน้ากองทุน)
    ข้อมูล: data/nav-history.json จากหน้า "มูลค่ากองทุน" ของ กบข. (สร้างด้วย scripts/build-nav-history.mjs) ต่อด้วย NAV ใหม่ที่แอปมีอยู่แล้ว
-   ใช้กับหน้านี้ ตารางเปรียบเทียบแผน และกราฟเทียบการเติบโต ไม่เข้าไปในการคำนวณพอร์ต · โหลดเมื่อใช้ครั้งแรกเท่านั้น */
+   ใช้กับหน้านี้ ตารางเปรียบเทียบแผน กราฟเทียบการเติบโต และผลย้อนหลังของคนใช้แบบเร็ว ไม่เข้าไปในการคำนวณพอร์ตจาก PDF · โหลดเมื่อใช้ครั้งแรกเท่านั้น */
 const FH_RANGES = [['1M', '1 เดือน'], ['YTD', 'ต้นปี'], ['1Y', '1 ปี'], ['3Y', '3 ปี'], ['5Y', '5 ปี'], ['ALL', 'ทั้งหมด']], FH_FREE = ['1M', 'YTD'];
 let FH = null, FHS = null; // FH: ไฟล์ที่โหลดแล้ว · FHS: {p, k, story, file} ของหน้าที่เปิดอยู่
-async function fhLoad() { if (!FH) { const r = await fetch('data/nav-history.json'); if (!r.ok) throw new Error('HTTP ' + r.status); FH = await r.json(); } return FH; }
+let FHP = null; // กำลังโหลดอยู่ ใช้คำขอเดียวกัน
+function fhLoad() { return FH ? Promise.resolve(FH) : FHP ||= fetch('data/nav-history.json').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(j => FH = j).finally(() => { FHP = null; }); }
 function fhSeries(p) { // [{d, t, v}] เรียงวันที่ · NAV ที่ผู้ใช้กรอกหรือถอดจากใบแจ้งยอดไม่นับ
   const m = new Map(), i = FH ? FH.plans.indexOf(p) : -1;
   for (const n of NAV[p] || []) if (['official', 'auto', 'gpf', 'excel'].includes(n.src)) m.set(n.d, n.v);
@@ -11,9 +12,9 @@ function fhSeries(p) { // [{d, t, v}] เรียงวันที่ · NAV �
   return [...m].map(([d, v]) => ({d, t: d2t(d), v})).sort((a, b) => a.t - b.t);
 }
 let FHW = ''; // ตารางขอใช้ไฟล์: '' ยังไม่ขอ · 'wait' กำลังโหลด · 'ok' · 'err' ใช้ราคาสิ้นเดือน/ไตรมาสแทน
-function fhWant() { // เรียกจาก planMetrics · โหลดเสร็จแล้ววาดหน้าที่เปิดอยู่ใหม่ ยกเว้นตอนผู้ใช้กำลังพิมพ์
-  if (FHW || !isPro()) return; FHW = 'wait';
-  fhLoad().then(() => 'ok', () => 'err').then(x => { FHW = x; const a = document.activeElement; if (S.tab === 'funds') renderFunds(); else if (viewId() === 'retire' && !(a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName))) renderRetire(); });
+function fhWant(free) { // เรียกจาก planMetrics และหน้าแรกแบบเร็ว (ฟรีก็เห็น 1/3 ปี) · โหลดเสร็จแล้ววาดหน้าที่เปิดอยู่ใหม่ ยกเว้นตอนผู้ใช้กำลังพิมพ์
+  if (FHW || !(free || isPro())) return; FHW = 'wait';
+  fhLoad().then(() => 'ok', () => 'err').then(x => { FHW = x; const a = document.activeElement, typing = a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName); if (S.tab === 'funds') renderFunds(); else if (typing) return; else if (viewId() === 'retire') renderRetire(); else if (S.tab === 'home' && quickGet() && !S.quickEdit) render(); });
 }
 function fhStart(p, t) { // NAV ล่าสุดที่ประกาศไม่เกินวัน t จากราคารายวัน · ยังไม่มีไฟล์หรือเลยวันสุดท้ายของไฟล์ ใช้ NAV ในแอป
   const n = navAt(p, t), i = FH ? FH.plans.indexOf(p) : -1; if (i < 0) return n;

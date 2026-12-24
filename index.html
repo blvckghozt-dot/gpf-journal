@@ -985,7 +985,7 @@ function payCard() {
 /* ---------- เริ่มใช้แบบเร็ว: ยอดเงิน + แผนที่ถือ (ยังไม่ต้องมี PDF) ---------- */
 // เก็บจำนวนหน่วยโดยประมาณไว้ในเครื่องนี้ ไม่ปนกับข้อมูลจาก PDF และเลิกใช้เองเมื่อมีข้อมูลจริง
 const quickGet = () => { if (T.length) return null; const q = store.get('quick', null); return q?.parts?.length ? q : null; };
-const quickVal = (q, t) => { let v = 0; for (const x of q.parts) { const n = navAt(x.plan, t); if (!n) return null; v += x.units * n.v; } return r2(v); };
+const quickVal = (q, t) => { let v = 0; for (const x of q.parts) { const n = fhStart(x.plan, t); if (!n) return null; v += x.units * n.v; } return r2(v); };
 const quickPlans = () => PLANS.filter(p => NAV[p] && navAt(p, 1e9).t >= d2t(NAVDATES[NAVDATES.length - 1]) - 30);
 const navLastT = () => d2t(NAVDATES[NAVDATES.length - 1]);
 function quickRet(q, a) { const b = navLastT(), v0 = quickVal(q, a), v1 = quickVal(q, b); return v0 && v1 ? {gain: r2(v1 - v0), r: v1 / v0 - 1} : null; }
@@ -1018,8 +1018,9 @@ function quickEdit() {
   S.quickEdit = true; render(); window.scrollTo({top: 0});
 }
 function renderQuick(el, q) {
+  fhWant(true);
   const b = navLastT(), v = quickVal(q, b), age = d2t(todayD()) - d2t(q.date); const lr = fundPeriodRange('LAST'), last = quickRet(q, lr.a), since = quickRet(q, d2t(q.navDate));
-  const per = [['1M', '1 เดือน'], ['YTD', `ปี ${NAVDATES[NAVDATES.length - 1].slice(0, 4)}`], ['1Y', '1 ปี'], ['3Y', '3 ปี']].map(([k, l]) => { const a = fundPeriodRange(k).a; return {l, a, s: quickRet(q, a)}; }).filter(x => x.s);
+  const per = [['1M', '1 เดือน'], ['YTD', `ปี ${NAVDATES[NAVDATES.length - 1].slice(0, 4)}`], ['1Y', '1 ปี'], ['3Y', '3 ปี']].map(([k, l]) => { const a = fundPeriodRange(k).a; return {l, a, wait: FHW === 'wait' && /Y$/.test(k) && k !== 'YTD', s: quickRet(q, a)}; }).filter(x => x.s);
   el.innerHTML = `${installCard()}
   <div class="card hero" style="margin-top:8px">
     <div class="hero-top"><span class="eyebrow">มูลค่าพอร์ตโดยประมาณ</span><button class="link" data-act="quickedit">แก้ยอด / แผน</button></div>
@@ -1033,8 +1034,8 @@ function renderQuick(el, q) {
     <p class="note" style="margin:0">ตัวเลขด้านบนคิดจากยอดที่คุณกรอก ใส่ไฟล์ PDF ของปีล่าสุด 4 ไฟล์จาก My GPF แอปจะคำนวณหน่วยจริง เงินต้น และกำไรให้ ปีก่อนหน้าค่อยเพิ่มทีหลังได้ ไฟล์อ่านในเครื่องคุณ ไม่ส่งไปที่ไหน</p>
     <button class="btn block" data-act="import">นำเข้า PDF</button><button class="btn ghost block" data-act="guide" data-gtab="gpf">📄 ดูวิธีโหลดไฟล์แบบมีรูป</button></div>
   <div class="sec-h"><h2>ถ้าถือสัดส่วนนี้มาตลอด</h2></div>
-  <div class="periods">${per.map(x => `<div class="period"><span class="k"><span>${x.l}</span></span><span class="v ${cls(x.s.gain)}">${money(x.s.gain, 0, true)}</span><span class="p ${cls(x.s.gain)}">${pct(x.s.r)}</span><span class="s">ตั้งแต่ ${thd(t2d(x.a))}</span></div>`).join('')}</div>
-  <p class="note">คิดจากจำนวนหน่วยวันนี้คูณ NAV ย้อนหลัง ไม่ใช่กำไรจริงของคุณ เพราะยังไม่รู้เงินนำส่งและแผนที่เคยถือ ผลตอบแทนในอดีตไม่รับประกันอนาคต</p>
+  <div class="periods">${per.map(x => x.wait ? `<div class="period"><span class="k"><span>${x.l}</span></span><span class="v muted">…</span><span class="p">&nbsp;</span><span class="s">กำลังโหลดราคา</span></div>` : `<div class="period"><span class="k"><span>${x.l}</span></span><span class="v ${cls(x.s.gain)}">${money(x.s.gain, 0, true)}</span><span class="p ${cls(x.s.gain)}">${pct(x.s.r)}</span><span class="s">ตั้งแต่ ${thd(t2d(x.a))}</span></div>`).join('')}</div>
+  <p class="note">คิดจากจำนวนหน่วยวันนี้คูณ NAV ย้อนหลัง ไม่ใช่กำไรจริงของคุณ เพราะยังไม่รู้เงินนำส่งและแผนที่เคยถือ ผลตอบแทนในอดีตไม่รับประกันอนาคต${FHW === 'err' ? '<br>โหลดราคารายวันไม่ได้ ช่อง 1 ปีและ 3 ปีจึงอาจคลาดเคลื่อน' : ''}</p>
   <div class="sec-h"><h2>แผนที่ถืออยู่</h2><span class="note">${q.parts.length} แผน</span></div>
   <div class="card">${q.parts.map((x, i) => { const n = navAt(x.plan, b), pv = r2(x.units * n.v); return `<div class="hold"><div class="n">${q.parts.length > 1 ? `<span class="dot" style="background:var(--s${i % 8 + 1})"></span>` : ''}แผน${esc(x.plan)}</div><div class="r"><b>${money(pv)}</b></div><div class="sub mono">≈ ${nf(x.units, 4)} หน่วย × ${nf(n.v, 4)}</div><div class="r sub">${(pv / v * 100).toFixed(1)}%</div></div>`; }).join('')}</div>`;
 }
@@ -1065,9 +1066,9 @@ function shareStats() {
     const mix = q.parts.map(x => ({p: x.plan, w: x.units * navAt(x.plan, b).v / v}));
     { const a = fundPeriodRange('LAST').a, d = quickRet(q, a); if (d) out.push({...dayStat(d.r, b, a, mix, 'แผน กบข. ที่ฉันถือ'), gain: d.gain, val: v}); }
     for (const [k, l] of [['YTD', `ปี ${t2d(b).slice(0, 4)}`], ['1Y', '1 ปีที่ผ่านมา'], ['1M', '1 เดือนที่ผ่านมา']]) { const s = quickRet(q, fundPeriodRange(k).a); if (s) out.push({k, chip: l, title: 'แผน กบข. ที่ฉันถือ', period: l, r: s.r, sub: 'ผลตอบแทนของสัดส่วนแผนที่ถืออยู่', gain: s.gain, val: v}); }
-    for (const [n, l, k, min] of CHARTS) { const a0 = b - n, v0 = quickVal(q, a0); if (!v0) continue; const ts = [...new Set(q.parts.flatMap(x => (NAV[x.plan] || []).filter(o => o.t > a0 && o.t <= b).map(o => o.t)))].sort((x, y) => x - y); if (ts.length < min) continue;
+    for (const [n, l, k, min] of CHARTS) { const a0 = b - n, v0 = quickVal(q, a0); if (!v0) continue; const ts = [...new Set(q.parts.flatMap(x => (FH ? fhSeries(x.plan) : NAV[x.plan] || []).filter(o => o.t > a0 && o.t <= b).map(o => o.t)))].sort((x, y) => x - y); if (ts.length < min) continue;
       const curve = [{t: a0, r: 0}, ...ts.map(t => ({t, r: (quickVal(q, t) || v0) / v0 - 1}))]; out.push({k, chip: `กราฟ 1 ${l}`, title: 'แผน กบข. ที่ฉันถือ', period: `${thd(t2d(a0))} – ${thd(t2d(b))}`, r: curve[curve.length - 1].r, sub: 'ผลตอบแทนสะสมของสัดส่วนแผนที่ถืออยู่', curve, gain: r2(v - v0), val: v}); }
-    if (isPro()) for (const n of LONGS) { const a = b - Math.round(n * 365.25); if (!q.parts.every(x => { const o = navAt(x.plan, a); return o && a - o.t <= 100; })) continue; const s = quickRet(q, a); if (s) out.push({k: n + 'y', chip: `${n} ปี`, title: 'แผน กบข. ที่ฉันถือ', period: `${n} ปีที่ผ่านมา`, r: s.r, sub: `เฉลี่ย ${pct((1 + s.r) ** (1 / n) - 1)} ต่อปี ถ้าถือสัดส่วนนี้มาตลอด`}); }
+    if (isPro()) for (const n of LONGS) { const a = fundPeriodRange(n + 'Y').a; if (!q.parts.every(x => { const o = fhStart(x.plan, a); return o && a - o.t <= 100; })) continue; const s = quickRet(q, a); if (s) out.push({k: n + 'y', chip: `${n} ปี`, title: 'แผน กบข. ที่ฉันถือ', period: `${n} ปีที่ผ่านมา`, r: s.r, sub: `เฉลี่ย ${pct((1 + s.r) ** (1 / n) - 1)} ต่อปี ถ้าถือสัดส่วนนี้มาตลอด`}); }
     return {list: out, mix, date: t2d(b)};
   }
   if (!SERIES.length) return {list: [], mix: []};
@@ -1636,13 +1637,13 @@ function simulate(p, a, b) { // all money in plan p from day a to b, using your 
   const e = navAt(p, b); if (!e || b - e.t > 7) return null;
   return {end: r2(units * e.v), approx: approx || nApprox > F.length / 3, C: r2(F.reduce((s, x) => s + x.amount, 0)), startV};
 }
-function maxDrawdown(p, a, b) { const pts = (NAV[p] || []).filter(n => n.t >= a && n.t <= b); if (pts.length < 4) return null; let peak = pts[0].v, mdd = 0; for (const n of pts) { peak = Math.max(peak, n.v); mdd = Math.min(mdd, n.v / peak - 1); } return mdd; }
+function maxDrawdown(p, a, b) { const s = FH && fhStart(p, a), pts = (FH ? fhSeries(p) : NAV[p] || []).filter(n => n.t >= a && n.t <= b); if (s && s.t < a) pts.unshift(s); if (pts.length < 4) return null; let peak = pts[0].v, mdd = 0; for (const n of pts) { peak = Math.max(peak, n.v); mdd = Math.min(mdd, n.v / peak - 1); } return mdd; }
 function planMetrics() {
   fhWant();
   const lastT = d2t(NAVDATES[NAVDATES.length - 1]); const out = [];
   const R = {}; for (const k of ['LAST', '1M', '3M', 'YTD', '1Y', '3Y', '5Y']) for (const r of fundRanks(k)) (R[r.p] ||= {})[k] = r;
   const rf3 = R['เงินฝากและตราสารหนี้ระยะสั้น']?.['3Y']?.r ?? 0.02, rf1 = R['เงินฝากและตราสารหนี้ระยะสั้น']?.['1Y']?.r ?? 0.015;
-  for (const p of PLANS) { if (!NAV[p]) continue; const r = R[p] || {}; const risk = planRisk(p); const mdd = maxDrawdown(p, lastT - 1830, lastT);
+  for (const p of PLANS) { if (!NAV[p]) continue; const r = R[p] || {}; const risk = planRisk(p); const mdd = maxDrawdown(p, lastT - 1826, lastT);
     const base = r['3Y'] ? r['3Y'].r - rf3 : (r['1Y'] ? r['1Y'].r - rf1 : null);
     out.push({p, nav: navAt(p, 1e9).v, r, risk, mdd, score: risk && base != null && risk.sd > 0.004 ? base / risk.sd : null}); }
   return out;
@@ -2720,7 +2721,7 @@ document.addEventListener('click', async e => {
   if (act === 'installhide') { store.set('installHide', true); render(); return; }
   if (act === 'installnow') { if (INSTALL_EVT) { INSTALL_EVT.prompt(); try { await INSTALL_EVT.userChoice; } catch {} INSTALL_EVT = null; render(); } else sheetGuide('install'); return; }
   if (act === 'backup') return doBackup();
-  if (act === 'share') return sheetShare(b.dataset.k, b.dataset.d, b.dataset.y);
+  if (act === 'share') { const go = () => sheetShare(b.dataset.k, b.dataset.d, b.dataset.y); return FHW === 'wait' && quickGet() ? fhLoad().then(go, go) : go(); }
   if (act === 'quickadd') { quickRead(); const used = S.quickRows.reduce((s, r) => s + (+r.w || 0), 0); if (S.quickRows.length === 1) S.quickRows[0].w = 50; S.quickRows.push({plan: '', w: S.quickRows.length === 1 ? 50 : Math.max(0, 100 - used)}); return render(); }
   if (act === 'quicksave') return quickSave();
   if (act === 'quickedit') return quickEdit();
