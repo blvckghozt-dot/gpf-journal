@@ -1,6 +1,6 @@
 /* ประวัติราคา NAV รายวันของแต่ละแผน (เปิดจากชื่อแผนในตารางหน้ากองทุน)
    ข้อมูล: data/nav-history.json จากหน้า "มูลค่ากองทุน" ของ กบข. (สร้างด้วย scripts/build-nav-history.mjs) ต่อด้วย NAV ใหม่ที่แอปมีอยู่แล้ว
-   ใช้กับหน้านี้ ตารางเปรียบเทียบแผน กราฟเทียบการเติบโต และผลย้อนหลังของคนใช้แบบเร็ว ไม่เข้าไปในการคำนวณพอร์ตจาก PDF · โหลดเมื่อใช้ครั้งแรกเท่านั้น */
+   ใช้กับหน้านี้ ตารางเปรียบเทียบแผน กราฟเทียบแผน และผลย้อนหลังของคนใช้แบบเร็ว ไม่เข้าไปในการคำนวณพอร์ตจาก PDF · โหลดเมื่อใช้ครั้งแรกเท่านั้น */
 const FH_RANGES = [['1M', '1 เดือน'], ['YTD', 'ต้นปี'], ['1Y', '1 ปี'], ['3Y', '3 ปี'], ['5Y', '5 ปี'], ['ALL', 'ทั้งหมด']], FH_FREE = ['1M', 'YTD'];
 let FH = null, FHS = null; // FH: ไฟล์ที่โหลดแล้ว · FHS: {p, k, story, file} ของหน้าที่เปิดอยู่
 let FHP = null; // กำลังโหลดอยู่ ใช้คำขอเดียวกัน
@@ -107,4 +107,41 @@ async function drawFund() {
   if (qr) { const n = qr.getModuleCount(), z = Math.floor(132 / n), q0 = W - P - n * z - 10, q1 = 1146; g.fillStyle = '#fff'; g.fillRect(q0 - 10, q1 - 10, n * z + 20, n * z + 20); g.fillStyle = '#0B1019'; for (let r = 0; r < n; r++) for (let j = 0; j < n; j++) if (qr.isDark(r, j)) g.fillRect(q0 + j * z, q1 + r * z, z, z); }
   txt('ดูประวัติราคาทุกแผนของ กบข.', P, 1180, 38, IN, {w: 600, d: 1, max: 700}); txt('gpf-journal.mathaday.app', P, 1230, 34, AC); txt('ราคาจาก กบข. · ไม่ใช่แอปทางการ · อดีตไม่รับประกันอนาคต', P, 1310, 25, '#7F8A9D', {max: w});
   const blob = await new Promise(r => c.toBlob(r, 'image/png')); if (stale()) return; FHS.file = new File([blob], 'gpf-nav-history.png', {type: 'image/png'}); FHS.text = `แผน${p} กบข. ${thd(s.first.d)} – ${thd(s.last.d)} ราคา${s.r >= 0 ? 'ขึ้น' : 'ลง'} ${pct(s.r)}\nดูประวัติราคาทุกแผนที่ ${SHARE_URL}`; $('#fhGo').disabled = $('#fhSave').disabled = false;
+}
+
+/* ---------- เทียบแผน: กราฟหลายแผน ลากเส้นดูราคาและผลตอบแทนถึงวันนั้น ---------- */
+// S.cmpT = วันที่เส้นอยู่ (null = วันล่าสุด) · S.cmpMode = 'pct' เทียบเป็น % จากต้นช่วง หรือ 'nav' ราคาจริง
+function cmpSeries() {
+  const b = navLastT(), a = {'3M': b - 91, '6M': b - 182, '1Y': b - 365, '3Y': b - 1095, '5Y': b - 1826, ALL: -1e9}[S.fundRange];
+  return S.fundSel.map(p => { const all = (FH ? fhSeries(p) : NAV[p] || []).filter(n => n.t <= b), s0 = fhStart(p, a), pts = all.filter(n => n.t >= a);
+    if (s0 && s0.t < (pts[0]?.t ?? 1e9)) pts.unshift(s0); if (pts.length < 2) return null;
+    return {p, color: slotColor(p), base: pts[0].v, first: pts[0], late: S.fundRange !== 'ALL' && pts[0].t > a + 20, pts: pts.map(n => ({t: Math.max(n.t, a), v: n.v, d: n.d}))}; }).filter(Boolean);
+}
+function drawFundChart() {
+  const box = $('#fCmp'); if (!box) return; for (const k of Object.keys(SLOT)) if (!S.fundSel.includes(k)) delete SLOT[k];
+  const L = cmpSeries(), nav = S.cmpMode === 'nav'; if (!L.length) { box.innerHTML = '<p class="note" style="padding:24px 0;text-align:center">แผนที่เลือกไม่มีข้อมูลในช่วงนี้</p>'; return; }
+  const W = Math.max(280, box.clientWidth || 340), H = 250, pl = 6, pr = 44, pt = 12, pb = 44, val = (s, v) => nav ? v : (v / s.base - 1) * 100;
+  const xs = [...new Set(L.flatMap(s => s.pts.map(n => n.t)))].sort((x, y) => x - y), x0 = xs[0], x1 = xs[xs.length - 1], ys = L.flatMap(s => s.pts.map(n => val(s, n.v)));
+  let y0 = Math.min(...ys), y1 = Math.max(...ys); const pad = (y1 - y0) * .07 || 1; y0 -= pad; y1 += pad;
+  const X = t => pl + (t - x0) / (x1 - x0) * (W - pl - pr), Y = v => pt + (1 - (v - y0) / (y1 - y0)) * (H - pt - pb), tk = niceTicks(y0, y1, 4), dp = fhDp(tk[1] - tk[0]);
+  let g = ''; for (const v of tk) g += `<line x1="${pl}" x2="${W - pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line-2)"/><text x="${W - pr + 6}" y="${Y(v) + 4}" font-size="10.5" fill="var(--muted)">${nav ? nf(v, dp) : (v > 0 ? '+' : v < 0 ? '−' : '') + nf(Math.abs(v), dp) + '%'}</text>`;
+  for (const t of xTicks(x0, x1)) g += `<text x="${X(t)}" y="${H - pb + 16}" font-size="10.5" fill="var(--muted)" text-anchor="${X(t) < 22 ? 'start' : X(t) > W - pr - 16 ? 'end' : 'middle'}">${esc(xLabel(t, x1 - x0))}</text>`;
+  if (!nav && y0 < 0 && y1 > 0) g += `<line x1="${pl}" x2="${W - pr}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--muted)" stroke-dasharray="2 3"/>`;
+  for (const s of L) g += `<path d="${s.pts.map((n, i) => (i ? 'L' : 'M') + X(n.t).toFixed(1) + ' ' + Y(val(s, n.v)).toFixed(1)).join('')}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  const ty = H - 12;
+  box.innerHTML = `<div class="row between" style="gap:8px;margin-bottom:8px"><div><b id="cmpDate" style="font-size:16px"></b><div class="note" id="cmpFrom"></div></div><div class="seg" id="cmpMode" role="group" aria-label="หน่วยของกราฟ" style="flex:none"><button data-m="pct" aria-pressed="${!nav}">% เปลี่ยน</button><button data-m="nav" aria-pressed="${nav}">ราคา</button></div></div>
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:8px">${L.map((s, i) => `<div style="background:var(--surface-2);border-radius:10px;padding:8px 10px;border-bottom:3px solid ${s.color};min-width:0"><div class="note" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(sh(s.p))}</div><div class="row between" style="gap:6px;align-items:baseline"><b class="num" id="cmpV${i}" style="font-size:17px"></b><span class="num" id="cmpR${i}" style="font-size:13px"></span></div>${s.late ? `<div class="note" style="font-size:11.5px">เริ่ม ${thd(s.first.d)}</div>` : ''}</div>`).join('')}</div>
+  <div class="chart" id="cmpChart" role="slider" tabindex="0" aria-label="เลื่อนดูราคาแต่ละวัน" aria-valuemin="0" aria-valuemax="${xs.length - 1}" style="touch-action:pan-y;cursor:ew-resize;user-select:none;-webkit-user-select:none"><svg viewBox="0 0 ${W} ${H}" height="${H}" aria-hidden="true">${g}
+    <line x1="${pl + 11}" x2="${W - pr - 11}" y1="${ty}" y2="${ty}" stroke="var(--line)" stroke-width="4" stroke-linecap="round"/><line id="cmpX" y1="${pt}" y2="${ty}" stroke="var(--accent)" stroke-width="1.5"/>${L.map((s, i) => `<circle id="cmpD${i}" r="4.5" fill="${s.color}" stroke="var(--surface)" stroke-width="2"/>`).join('')}<circle id="cmpK" cy="${ty}" r="10" fill="var(--accent)" stroke="var(--surface)" stroke-width="3"/></svg></div>
+  <p class="note" style="margin:2px 0 0">ลากนิ้วบนกราฟเพื่อดูราคาของวันอื่น</p>`;
+  $('#cmpFrom').textContent = 'เทียบตั้งแต่ ' + thd(L.reduce((m, s) => s.first.t < m.t ? s.first : m, L[0].first).d);
+  const el = $('#cmpChart'), svg = el.querySelector('svg'); let k = xs.length - 1; if (S.cmpT != null) { k = 0; while (k < xs.length - 1 && xs[k + 1] <= S.cmpT) k++; }
+  const put = i => { k = Math.max(0, Math.min(xs.length - 1, i)); const t = xs[k], x = X(t); S.cmpT = k === xs.length - 1 ? null : t;
+    $('#cmpDate').textContent = thd(t2d(t)); el.setAttribute('aria-valuenow', k); el.setAttribute('aria-valuetext', thd(t2d(t), true)); $('#cmpX').setAttribute('x1', x); $('#cmpX').setAttribute('x2', x); $('#cmpK').setAttribute('cx', Math.max(pl + 11, Math.min(W - pr - 11, x)));
+    L.forEach((s, j) => { let n = null; for (const q of s.pts) { if (q.t > t) break; n = q; } const D = $('#cmpD' + j), V = $('#cmpV' + j), G = $('#cmpR' + j); D.setAttribute('visibility', n ? 'visible' : 'hidden');
+      if (!n) { V.textContent = '—'; G.textContent = ''; return; } const r = n.v / s.base - 1; D.setAttribute('cx', x); D.setAttribute('cy', Y(val(s, n.v))); V.textContent = nf(n.v, 4); G.textContent = pct(r, 1); G.className = 'num ' + cls(r); }); };
+  const at = e => { const r = svg.getBoundingClientRect(), t = x0 + ((e.clientX - r.left) * W / r.width - pl) / (W - pl - pr) * (x1 - x0); let i = 0; while (i < xs.length - 1 && Math.abs(xs[i + 1] - t) <= Math.abs(xs[i] - t)) i++; put(i); };
+  el.addEventListener('pointerdown', e => { el.setPointerCapture?.(e.pointerId); at(e); }); el.addEventListener('pointermove', e => { if (e.buttons) at(e); });
+  el.addEventListener('keydown', e => { const m = {ArrowLeft: k - 1, ArrowRight: k + 1, PageUp: k + 20, PageDown: k - 20, Home: 0, End: xs.length - 1}[e.key]; if (m != null) { e.preventDefault(); put(m); } });
+  $('#cmpMode').addEventListener('click', e => { const m = e.target.closest('[data-m]')?.dataset.m; if (m && m !== (S.cmpMode || 'pct')) { S.cmpMode = m; drawFundChart(); } }); put(k);
 }
