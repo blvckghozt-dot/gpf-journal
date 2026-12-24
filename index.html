@@ -1602,7 +1602,7 @@ function historyTx() {
 
 /* ---------- funds ---------- */
 function fundNavDates() { return NAVDATES; }
-function planReturn(p, a, b) { const e = navAt(p, b); let s = navAt(p, a); if (!s && NAV[p] && NAV[p][0].t - a <= 100) s = NAV[p][0]; if (!e || !s || s.t >= e.t) return null; return {r: e.v / s.v - 1, s, e, late: s.t - a > 20}; }
+function planReturn(p, a, b) { const e = navAt(p, b); let s = fhStart(p, a); if (!s && NAV[p] && NAV[p][0].t - a <= 100) s = NAV[p][0]; if (!e || !s || s.t >= e.t) return null; return {r: e.v / s.v - 1, s, e, late: s.t - a > 20}; }
 function planRisk(p) { const b = d2t(NAVDATES[NAVDATES.length - 1]); const q = (NAV[p] || []).filter(n => (n.src === 'official' || n.src === 'gpf' || n.src === 'auto' || n.src === 'excel') && n.t >= b - 1830 && ['03', '06', '09', '12'].includes(n.d.slice(5, 7)) && +n.d.slice(8) >= 27);
   if (q.length < 4) return null; const r = []; for (let i = 1; i < q.length; i++) r.push(q[i].v / q[i - 1].v - 1); const m = r.reduce((a, x) => a + x, 0) / r.length; const sd = Math.sqrt(r.reduce((a, x) => a + (x - m) ** 2, 0) / (r.length - 1)) * 2; return {sd, worst: Math.min(...r), n: r.length}; }
 function fundPeriodRange(k) {
@@ -1638,6 +1638,7 @@ function simulate(p, a, b) { // all money in plan p from day a to b, using your 
 }
 function maxDrawdown(p, a, b) { const pts = (NAV[p] || []).filter(n => n.t >= a && n.t <= b); if (pts.length < 4) return null; let peak = pts[0].v, mdd = 0; for (const n of pts) { peak = Math.max(peak, n.v); mdd = Math.min(mdd, n.v / peak - 1); } return mdd; }
 function planMetrics() {
+  fhWant();
   const lastT = d2t(NAVDATES[NAVDATES.length - 1]); const out = [];
   const R = {}; for (const k of ['LAST', '1M', '3M', 'YTD', '1Y', '3Y', '5Y']) for (const r of fundRanks(k)) (R[r.p] ||= {})[k] = r;
   const rf3 = R['เงินฝากและตราสารหนี้ระยะสั้น']?.['3Y']?.r ?? 0.02, rf1 = R['เงินฝากและตราสารหนี้ระยะสั้น']?.['1Y']?.r ?? 0.015;
@@ -2148,7 +2149,7 @@ function renderFunds() {
     <p class="note" style="margin:0">📈 แตะชื่อแผนเพื่อดูประวัติราคารายวัน</p>
     <div class="tbl-wrap"><table class="score"><thead><tr><th>#&nbsp; แผน</th>${[['LAST', 'ล่าสุด'], ['1M', '1 ด.'], ['3M', '3 ด.'], ['YTD', 'ต้นปี'], ['1Y', '1 ปี'], ['3Y', '3 ปี/ปี'], ['5Y', '5 ปี/ปี'], ['risk', 'ผันผวน/ปี'], ['mdd', 'ลดลงสูงสุด'], ['worst', 'ไตรมาสแย่สุด'], ['score', 'คุ้มเสี่ยง'], ['nav', 'NAV']].filter(x => pro || x[0] === 'nav' || FREE_SORTS.includes(x[0])).map(([k, l]) => `<th ${['mdd', 'worst', 'nav'].includes(k) ? '' : `data-fsort="${k}" style="cursor:pointer"`} class="${S.fundSort === k ? 'on' : ''}">${l}${S.fundSort === k ? ' ▾' : ''}</th>`).join('')}</tr></thead><tbody>
     ${sorted.map((m, i) => { const v = sortVal(m, colK); return `<tr class="${held.includes(m.p) ? 'mine' : ''}"><td class="l"><span class="rk">${v == null ? '–' : i + 1}</span><button class="link" data-act="fund" data-p="${esc(m.p)}" style="border:0;background:none;padding:6px 0;font:inherit;color:inherit;text-decoration:underline;text-decoration-color:var(--muted);text-underline-offset:3px;text-align:left;cursor:pointer">${esc(sh(m.p))}</button>${held.includes(m.p) ? ' <span class="pill acc">ถือ</span>' : ''}${pro && fitP(m) ? ' <span class="pill ok" title="ความผันผวนอยู่ในระดับที่เหมาะกับระยะเวลาก่อนเกษียณ">เหมาะ</span>' : ''}${v != null && !['risk', 'fit'].includes(colK) ? `<div class="mbar"><span style="${v >= 0 ? 'left:50%' : `right:50%`};width:${Math.abs(v) / maxAbs * 50}%;background:${v >= 0 ? 'var(--up)' : 'var(--down)'}"></span></div>` : ''}</td>
-      ${['LAST', '1M', '3M', 'YTD', '1Y', '3Y', '5Y'].filter(k => pro || FREE_SORTS.includes(k)).map(k => `<td class="${S.fundSort === k ? 'on' : ''}">${pc(m.r[k], k === 'LAST' ? 2 : 1)}</td>`).join('')}
+      ${['LAST', '1M', '3M', 'YTD', '1Y', '3Y', '5Y'].filter(k => pro || FREE_SORTS.includes(k)).map(k => `<td class="${S.fundSort === k ? 'on' : ''}">${FHW === 'wait' && ['1Y', '3Y', '5Y'].includes(k) ? '<span class="muted">…</span>' : pc(m.r[k], k === 'LAST' ? 2 : 1)}</td>`).join('')}
       ${pro ? `<td class="${S.fundSort === 'risk' ? 'on' : ''}">${m.risk ? nf(m.risk.sd * 100, 1) + '%' : '—'}</td><td class="down">${m.mdd != null ? pct(m.mdd, 1) : '—'}</td><td class="down">${m.risk ? pct(m.risk.worst, 1) : '—'}</td>
       <td class="${S.fundSort === 'score' ? 'on' : ''}">${m.score != null ? nf(m.score, 2) : '—'}</td>` : ""}<td class="mono">${nf(m.nav, 4)}</td></tr>`; }).join('')}
     </tbody></table></div>
@@ -2156,7 +2157,7 @@ function renderFunds() {
       • <b>3 ปี/ปี, 5 ปี/ปี</b> ผลตอบแทนเฉลี่ยต่อปีแบบทบต้น · * แผนเริ่มมีข้อมูลหลังต้นช่วง นับจากวันแรกที่มี<br>
       • <b>ผันผวน/ปี</b> ยิ่งสูงยิ่งขึ้นลงแรง (คิดจาก NAV สิ้นไตรมาส 5 ปี) · <b>ลดลงสูงสุด</b> จากจุดสูงสุดลงไปต่ำสุดใน 5 ปี · <b>ไตรมาสแย่สุด</b> 3 เดือนที่ลงหนักที่สุด<br>
       • <b>คุ้มเสี่ยง</b> = (ผลตอบแทน 3 ปี/ปี − แผนเงินฝากระยะสั้น) ÷ ผันผวน ยิ่งสูงยิ่งได้ผลตอบแทนส่วนเกินต่อความผันผวน 1 หน่วยมาก ถ้าแผนไม่ถึง 3 ปีใช้ 1 ปีแทน<br>
-      • ล่าสุด เทียบ NAV ${thd(NAVDATES[NAVDATES.length - 2])} → ${thd(lastD)} · ช่วงอื่นใช้ NAV ใกล้วันที่สุดที่มี</div></details>
+      • ล่าสุด เทียบ NAV ${thd(NAVDATES[NAVDATES.length - 2])} → ${thd(lastD)} · ช่วงอื่นนับจาก NAV ล่าสุดที่ประกาศไม่เกินวันเริ่มช่วง${FHW === 'err' ? '<br>• <b>โหลดราคารายวันไม่ได้</b> ช่อง 1/3/5 ปีจึงนับจาก NAV สิ้นเดือนหรือสิ้นไตรมาสก่อนวันเริ่มช่วง อาจคลาดเคลื่อน' : ''}</div></details>
   </div>
   ${pro ? `${simCard(held)}
   <div class="sec-h"><h2>ผลตอบแทนเทียบความเสี่ยง</h2><span class="note">ช่วงเดียวกันทั้งสองแกน</span></div>
@@ -2223,9 +2224,9 @@ function drawRR(M, held, band) {
 }
 const SLOT = {}; function slotColor(p) { if (!(p in SLOT)) { const used = new Set(Object.entries(SLOT).filter(([k]) => S.fundSel.includes(k)).map(([, v]) => v)); let i = 1; while (used.has(i)) i++; SLOT[p] = i; } return `var(--s${SLOT[p]})`; }
 function drawFundChart() {
-  const el = $('#fChart'); if (!el) return; const b = d2t(NAVDATES[NAVDATES.length - 1]); const a = {'1Y': b - 366, '3Y': b - 1096, '5Y': b - 1830, ALL: -1e9}[S.fundRange];
+  const el = $('#fChart'); if (!el) return; const b = d2t(NAVDATES[NAVDATES.length - 1]); const a = {'1Y': b - 365, '3Y': b - 1095, '5Y': b - 1826, ALL: -1e9}[S.fundRange];
   for (const k of Object.keys(SLOT)) if (!S.fundSel.includes(k)) delete SLOT[k];
-  const series = S.fundSel.map(p => { const arr = (NAV[p] || []).filter(n => n.t >= a && n.t <= b); const base0 = navAt(p, a); const pts0 = base0 && base0.t < (arr[0]?.t ?? 1e9) ? [base0, ...arr] : arr; if (!pts0.length) return null; const base = pts0[0].v; return {name: p, color: slotColor(p), pts: pts0.map(n => [Math.max(n.t, a > -1e8 ? a : n.t), n.v / base * 100])}; }).filter(Boolean);
+  const series = S.fundSel.map(p => { const arr = (FH && S.fundRange !== 'ALL' ? fhSeries(p) : NAV[p] || []).filter(n => n.t >= a && n.t <= b); const base0 = fhStart(p, a); const pts0 = base0 && base0.t < (arr[0]?.t ?? 1e9) ? [base0, ...arr] : arr; if (!pts0.length) return null; const base = pts0[0].v; return {name: p, color: slotColor(p), pts: pts0.map(n => [Math.max(n.t, a > -1e8 ? a : n.t), n.v / base * 100])}; }).filter(Boolean);
   lineChart(el, {label: 'เปรียบเทียบการเติบโตของแผน', height: 220, padR: 40, yfmt: v => Math.round(v), baseline: 100, series,
     tip: (x, vals) => `<b>${thd(t2d(x), true)}</b>${vals.sort((p, q) => q.v - p.v).map(o => `<br><span class="dot" style="background:${o.s.color}"></span>${esc(sh(o.s.name))} ${nf(o.v - 100, 1)}%`).join('')}`});
   $('#fLegend').innerHTML = series.map(s => { const l = s.pts[s.pts.length - 1][1]; return `<span><i style="background:${s.color}"></i>${esc(sh(s.name))} <b class="${cls(l - 100)}">${pct(l / 100 - 1, 1)}</b></span>`; }).join('');

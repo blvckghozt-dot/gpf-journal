@@ -1,6 +1,6 @@
 /* ประวัติราคา NAV รายวันของแต่ละแผน (เปิดจากชื่อแผนในตารางหน้ากองทุน)
    ข้อมูล: data/nav-history.json จากหน้า "มูลค่ากองทุน" ของ กบข. (สร้างด้วย scripts/build-nav-history.mjs) ต่อด้วย NAV ใหม่ที่แอปมีอยู่แล้ว
-   ใช้เฉพาะหน้านี้ ไม่เข้าไปในการคำนวณพอร์ต · โหลดเมื่อเปิดครั้งแรกเท่านั้น */
+   ใช้กับหน้านี้ ตารางเปรียบเทียบแผน และกราฟเทียบการเติบโต ไม่เข้าไปในการคำนวณพอร์ต · โหลดเมื่อใช้ครั้งแรกเท่านั้น */
 const FH_RANGES = [['1M', '1 เดือน'], ['YTD', 'ต้นปี'], ['1Y', '1 ปี'], ['3Y', '3 ปี'], ['5Y', '5 ปี'], ['ALL', 'ทั้งหมด']], FH_FREE = ['1M', 'YTD'];
 let FH = null, FHS = null; // FH: ไฟล์ที่โหลดแล้ว · FHS: {p, k, story, file} ของหน้าที่เปิดอยู่
 async function fhLoad() { if (!FH) { const r = await fetch('data/nav-history.json'); if (!r.ok) throw new Error('HTTP ' + r.status); FH = await r.json(); } return FH; }
@@ -9,6 +9,17 @@ function fhSeries(p) { // [{d, t, v}] เรียงวันที่ · NAV �
   for (const n of NAV[p] || []) if (['official', 'auto', 'gpf', 'excel'].includes(n.src)) m.set(n.d, n.v);
   if (i >= 0) for (const [d, ...v] of FH.rows) if (v[i] > 0) m.set(d, v[i]);
   return [...m].map(([d, v]) => ({d, t: d2t(d), v})).sort((a, b) => a.t - b.t);
+}
+let FHW = ''; // ตารางขอใช้ไฟล์: '' ยังไม่ขอ · 'wait' กำลังโหลด · 'ok' · 'err' ใช้ราคาสิ้นเดือน/ไตรมาสแทน
+function fhWant() { // เรียกจาก planMetrics · โหลดเสร็จแล้ววาดหน้าที่เปิดอยู่ใหม่ ยกเว้นตอนผู้ใช้กำลังพิมพ์
+  if (FHW || !isPro()) return; FHW = 'wait';
+  fhLoad().then(() => 'ok', () => 'err').then(x => { FHW = x; const a = document.activeElement; if (S.tab === 'funds') renderFunds(); else if (viewId() === 'retire' && !(a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName))) renderRetire(); });
+}
+function fhStart(p, t) { // NAV ล่าสุดที่ประกาศไม่เกินวัน t จากราคารายวัน · ยังไม่มีไฟล์หรือเลยวันสุดท้ายของไฟล์ ใช้ NAV ในแอป
+  const n = navAt(p, t), i = FH ? FH.plans.indexOf(p) : -1; if (i < 0) return n;
+  FH.t ||= FH.rows.map(r => d2t(r[0])); if (n && n.t > FH.t[FH.t.length - 1]) return n;
+  let j = FH.t.length - 1; while (j >= 0 && (FH.t[j] > t || !(FH.rows[j][i + 1] > 0))) j--;
+  return j >= 0 ? {d: FH.rows[j][0], t: FH.t[j], v: FH.rows[j][i + 1]} : n;
 }
 const fhDp = step => step >= 1 ? 0 : step >= .1 ? 1 : step >= .01 ? 2 : 3; // ทศนิยมของแกนราคา
 function fhFrom(k, last) { const y = +last.d.slice(0, 4); return k === 'YTD' ? d2t(`${y - 1}-12-31`) : last.t - ({'1M': 30, '1Y': 365, '3Y': 1095, '5Y': 1826}[k] || 1e9); }
