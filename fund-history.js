@@ -1,7 +1,7 @@
 /* ประวัติราคา NAV รายวันของแต่ละแผน (เปิดจากชื่อแผนในตารางหน้ากองทุน)
    ข้อมูล: data/nav-history.json จากหน้า "มูลค่ากองทุน" ของ กบข. (สร้างด้วย scripts/build-nav-history.mjs) ต่อด้วย NAV ใหม่ที่แอปมีอยู่แล้ว
    ใช้กับหน้านี้ ตารางเปรียบเทียบแผน กราฟเทียบแผน และผลย้อนหลังของคนใช้แบบเร็ว ไม่เข้าไปในการคำนวณพอร์ตจาก PDF · โหลดเมื่อใช้ครั้งแรกเท่านั้น */
-const FH_RANGES = [['1M', '1 เดือน'], ['YTD', 'ต้นปี'], ['1Y', '1 ปี'], ['3Y', '3 ปี'], ['5Y', '5 ปี'], ['ALL', 'ทั้งหมด']], FH_FREE = ['1M', 'YTD'];
+const FH_RANGES = [['1M', '1 เดือน'], ['YTD', 'ต้นปี'], ['1Y', '1 ปี'], ['3Y', '3 ปี'], ['5Y', '5 ปี'], ['ALL', 'ทั้งหมด']];
 let FH = null, FHS = null; // FH: ไฟล์ที่โหลดแล้ว · FHS: {p, k, story, file} ของหน้าที่เปิดอยู่
 let FHP = null; // กำลังโหลดอยู่ ใช้คำขอเดียวกัน
 function fhLoad() { return FH ? Promise.resolve(FH) : FHP ||= fetch('data/nav-history.json').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(j => FH = j).finally(() => { FHP = null; }); }
@@ -37,14 +37,15 @@ function fhYears(all) { // ผลตอบแทนรายปีปฏิท�
   return out;
 }
 function sheetFund(p, k) {
-  const pro = isPro(); FHS = {p, k: k || FHS?.k || (pro ? '1Y' : 'YTD'), story: false, file: null}; if (!pro && !FH_FREE.includes(FHS.k)) FHS.k = 'YTD';
+  if (!isPro()) return openSheet('แผน' + p, proCard('fund')); // ฟรีเห็นแค่ตารางเปรียบเทียบ
+  FHS = {p, k: k || FHS?.k || '1Y', story: false, file: null};
   openSheet('ประวัติราคา', '<div class="stack" id="fhBox"><div class="skel" style="height:40px"></div><div class="skel" style="height:200px"></div></div>');
   fhLoad().catch(e => { console.warn(e); return null; }).then(() => { if ($('#fhBox')) fhRender(); });
 }
 function fhRender() {
-  const box = $('#fhBox'); if (!box) return; const {p, k} = FHS, pro = isPro(), all = fhSeries(p), s = fhStats(all, k), years = pro ? fhYears(all) : [];
+  const box = $('#fhBox'); if (!box) return; const {p, k} = FHS, all = fhSeries(p), s = fhStats(all, k), years = fhYears(all);
   const sel = `<select class="inp" id="fhPlan" aria-label="เลือกแผน">${PLANS.filter(x => NAV[x]).map(x => `<option value="${esc(x)}"${x === p ? ' selected' : ''}>แผน${esc(x)}</option>`).join('')}</select>`;
-  const seg = `<div class="seg" role="group" aria-label="ช่วงเวลา">${FH_RANGES.filter(x => pro || FH_FREE.includes(x[0])).map(([a, l]) => `<button data-fhk="${a}" aria-pressed="${a === k}">${l}</button>`).join('')}</div>`;
+  const seg = `<div class="seg" role="group" aria-label="ช่วงเวลา">${FH_RANGES.map(([a, l]) => `<button data-fhk="${a}" aria-pressed="${a === k}">${l}</button>`).join('')}</div>`;
   if (!s) { box.innerHTML = sel + seg + '<p class="note">ยังไม่มีข้อมูลราคาของแผนนี้</p>'; return fhBind(box); }
   const cell = (l, n, c) => `<div style="flex:1;min-width:0;border-left:3px solid ${c};padding-left:8px"><div class="note" style="margin:0">${l}</div><div class="mono" style="font-weight:700;font-size:17px;color:${c}">${nf(n.v, 4)}</div><div class="note" style="margin:0">${thd(n.d)}</div></div>`;
   const sw = SW.filter(x => x.t >= s.first.t && [...x.outs, ...x.ins].some(o => o.plan === p));
@@ -56,7 +57,7 @@ function fhRender() {
     ${years.length ? `<div><div class="eyebrow" style="margin-bottom:4px">ผลตอบแทนรายปี</div><div class="kvs" style="margin:0">${years.map(y => `<div><span>${y.y}${y.part ? ' ถึงล่าสุด' : ''}</span><span class="${cls(y.r * 100)}">${pct(y.r)}</span></div>`).join('')}</div></div>` : ''}
     ${FH ? '' : '<p class="note" style="margin:0">โหลดราคารายวันไม่ได้ ตอนนี้แสดงเท่าที่มีในเครื่อง</p>'}
     <button class="btn block" id="fhShare">📤 แชร์</button>
-    ${pro ? '' : proCard('fund')}<p class="note" style="margin:0">เทียบจากราคาต่อหน่วยเท่านั้น ไม่ใช่ผลตอบแทนของคุณ · ผลตอบแทนในอดีตไม่รับประกันอนาคต</p>`;
+    <p class="note" style="margin:0">เทียบจากราคาต่อหน่วยเท่านั้น ไม่ใช่ผลตอบแทนของคุณ · ผลตอบแทนในอดีตไม่รับประกันอนาคต</p>`;
   lineChart($('#fhChart'), {label: `ราคา NAV แผน${p}`, height: 230, padR: 44, yfmt: v => nf(v, fhDp((s.hi.v - s.lo.v) / 5)), markers: sw.map(x => ({t: x.t})),
     series: [{name: p, color: 'var(--accent)', area: true, pts: s.pts.map(n => [n.t, n.v])}, {color: 'var(--down)', pts: [[s.lo.t, s.lo.v]]}, {color: 'var(--up)', pts: [[s.hi.t, s.hi.v]]}],
     tip: (x, vals) => `<b>${thd(t2d(x), true)}</b><br>${nf(vals[0].v, 4)} บาท<br>${pct(vals[0].v / s.first.v - 1)} จากต้นช่วง`});

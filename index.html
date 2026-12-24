@@ -895,13 +895,13 @@ function render() {
 }
 
 /* ---------- Pro (เปิดให้ใช้ฟรีทุกส่วนถึง 31 ธ.ค. 2569) ---------- */
-// ฟรี: พอร์ต ประวัติ บันทึก · กองทุน: อันดับ ล่าสุด/1 เดือน/ต้นปี · ข่าว: หัวข้อข่าว
+// ฟรี: พอร์ต ประวัติ บันทึก · กองทุน: เฉพาะตาราง 15 แผน (ล่าสุด/1 เดือน/ต้นปี) · ข่าว: หัวข้อข่าว
 // Pro: แจ้งเตือน NAV และเตือนแผนลง รายงานประจำปี NAV เฉลี่ย จำลองแผนด้วยเงินจริง ผลตอบแทนระยะยาวและความเสี่ยง วางแผน (ความเสี่ยง เกษียณ ภาษี) แนวโน้มรายแผน
 // เป็นการล็อกแบบเบาในเบราว์เซอร์ · สิทธิ์มาจากศูนย์บัญชี และจำไว้ในเครื่องเพื่อใช้ตอนออฟไลน์
 const PRO_START = Date.parse('2027-01-01T00:00:00+07:00');
 const PRO_ACC = 'https://account.mathaday.app';
 const isPro = () => !SA || Date.now() < PRO_START || (store.get('pro', null)?.expires || 0) > Date.now();
-const PRO_WHAT = {funds: 'ตารางความเสี่ยง ผลตอบแทน 1–5 ปี และจำลองแผนด้วยเงินจริง', plan: 'เมนูวางแผน (ความเสี่ยง เกษียณ ภาษี)', news: 'แนวโน้มรายแผนและรายละเอียดข่าว'};
+const PRO_WHAT = {funds: 'ผลตอบแทน 1–5 ปี ความเสี่ยง ประวัติราคา กราฟเทียบแผน และจำลองแผนด้วยเงินจริง', plan: 'เมนูวางแผน (ความเสี่ยง เกษียณ ภาษี)', news: 'แนวโน้มรายแผนและรายละเอียดข่าว'};
 // ประโยคชวนจากข้อมูลของผู้ใช้เอง (ผลในอดีต ไม่ใช่คำแนะนำ)
 function proTease(tab) {
   if (tab === 'funds') {
@@ -2169,7 +2169,7 @@ function renderFunds() {
   el.innerHTML = `<div class="sec-h" style="margin-top:12px"><h2>ตารางเปรียบเทียบ ${M.length} แผน</h2><span class="note">NAV ${thd(lastD)}</span></div>
   <div class="card stack">
     <div><div class="eyebrow" style="margin-bottom:6px">จัดอันดับตาม</div><div class="chips">${SORTS.filter(x => pro || FREE_SORTS.includes(x[0])).map(([k, l]) => `<button class="chip" data-fsort="${k}" aria-pressed="${S.fundSort === k}">${l}</button>`).join('')}</div></div>
-    <p class="note" style="margin:0">📈 แตะชื่อแผนเพื่อดูประวัติราคารายวัน</p>
+    <p class="note" style="margin:0">📈 แตะชื่อแผนเพื่อดูประวัติราคารายวัน${pro ? '' : ' (Pro)'}</p>
     <div class="tbl-wrap"><table class="score"><thead><tr><th>#&nbsp; แผน</th>${[['LAST', 'ล่าสุด'], ['1M', '1 ด.'], ['3M', '3 ด.'], ['YTD', 'ต้นปี'], ['1Y', '1 ปี'], ['3Y', '3 ปี/ปี'], ['5Y', '5 ปี/ปี'], ['risk', 'ผันผวน/ปี'], ['mdd', 'ลดลงสูงสุด'], ['worst', 'ไตรมาสแย่สุด'], ['score', 'คุ้มเสี่ยง'], ['nav', 'NAV']].filter(x => pro || x[0] === 'nav' || FREE_SORTS.includes(x[0])).map(([k, l]) => `<th ${['mdd', 'worst', 'nav'].includes(k) ? '' : `data-fsort="${k}" style="cursor:pointer"`} class="${S.fundSort === k ? 'on' : ''}">${l}${S.fundSort === k ? ' ▾' : ''}</th>`).join('')}</tr></thead><tbody>
     ${sorted.map((m, i) => { const v = sortVal(m, colK); return `<tr class="${held.includes(m.p) ? 'mine' : ''}"><td class="l"><span class="rk">${v == null ? '–' : i + 1}</span><button class="link" data-act="fund" data-p="${esc(m.p)}" style="border:0;background:none;padding:6px 0;font:inherit;color:inherit;text-decoration:underline;text-decoration-color:var(--muted);text-underline-offset:3px;text-align:left;cursor:pointer">${esc(sh(m.p))}</button>${held.includes(m.p) ? ' <span class="pill acc">ถือ</span>' : ''}${pro && fitP(m) ? ' <span class="pill ok" title="ความผันผวนอยู่ในระดับที่เหมาะกับระยะเวลาก่อนเกษียณ">เหมาะ</span>' : ''}${v != null && !['risk', 'fit'].includes(colK) ? `<div class="mbar"><span style="${v >= 0 ? 'left:50%' : `right:50%`};width:${Math.abs(v) / maxAbs * 50}%;background:${v >= 0 ? 'var(--up)' : 'var(--down)'}"></span></div>` : ''}</td>
       ${['LAST', '1M', '3M', 'YTD', '1Y', '3Y', '5Y'].filter(k => pro || FREE_SORTS.includes(k)).map(k => `<td class="${S.fundSort === k ? 'on' : ''}">${FHW === 'wait' && ['1Y', '3Y', '5Y'].includes(k) ? '<span class="muted">…</span>' : pc(m.r[k], k === 'LAST' ? 2 : 1)}</td>`).join('')}
