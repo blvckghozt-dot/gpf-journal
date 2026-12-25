@@ -1,6 +1,6 @@
 /* ประวัติราคา NAV รายวันของแต่ละแผน (เปิดจากชื่อแผนในตารางหน้ากองทุน)
    ข้อมูล: data/nav-history.json จากหน้า "มูลค่ากองทุน" ของ กบข. (สร้างด้วย scripts/build-nav-history.mjs) ต่อด้วย NAV ใหม่ที่แอปมีอยู่แล้ว
-   ใช้กับหน้านี้ ตารางเปรียบเทียบแผน กราฟเทียบแผน และผลย้อนหลังของคนใช้แบบเร็ว ไม่เข้าไปในการคำนวณพอร์ตจาก PDF · โหลดเมื่อใช้ครั้งแรกเท่านั้น */
+   ใช้กับหน้านี้ ตารางเปรียบเทียบแผน กราฟเทียบแผน ผลย้อนหลังของคนใช้แบบเร็ว และเส้นกราฟแนวโน้มพอร์ต (portDaily) · ยอดและกำไรของพอร์ตจาก PDF ไม่ใช้ไฟล์นี้ · โหลดเมื่อใช้ครั้งแรกเท่านั้น */
 const FH_RANGES = [['1M', '1 เดือน'], ['YTD', 'ต้นปี'], ['1Y', '1 ปี'], ['3Y', '3 ปี'], ['5Y', '5 ปี'], ['ALL', 'ทั้งหมด']];
 let FH = null, FHS = null; // FH: ไฟล์ที่โหลดแล้ว · FHS: {p, k, story, file} ของหน้าที่เปิดอยู่
 let FHP = null; // กำลังโหลดอยู่ ใช้คำขอเดียวกัน
@@ -14,13 +14,27 @@ function fhSeries(p) { // [{d, t, v}] เรียงวันที่ · NAV �
 let FHW = ''; // ตารางขอใช้ไฟล์: '' ยังไม่ขอ · 'wait' กำลังโหลด · 'ok' · 'err' ใช้ราคาสิ้นเดือน/ไตรมาสแทน
 function fhWant(free) { // เรียกจาก planMetrics และหน้าแรกแบบเร็ว (ฟรีก็เห็น 1/3 ปี) · โหลดเสร็จแล้ววาดหน้าที่เปิดอยู่ใหม่ ยกเว้นตอนผู้ใช้กำลังพิมพ์
   if (FHW || !(free || isPro())) return; FHW = 'wait';
-  fhLoad().then(() => 'ok', () => 'err').then(x => { FHW = x; const a = document.activeElement, typing = a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName); if (S.tab === 'funds') renderFunds(); else if (typing) return; else if (viewId() === 'retire') renderRetire(); else if (S.tab === 'home' && quickGet() && !S.quickEdit) render(); });
+  fhLoad().then(() => 'ok', () => 'err').then(x => { FHW = x; const a = document.activeElement, typing = a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName); if (S.tab === 'funds') renderFunds(); else if (typing) return; else if (viewId() === 'retire') renderRetire(); else if (S.tab === 'home' && T.length) drawHomeChart(); else if (S.tab === 'home' && quickGet() && !S.quickEdit) render(); });
 }
 function fhStart(p, t) { // NAV ล่าสุดที่ประกาศไม่เกินวัน t จากราคารายวัน · ยังไม่มีไฟล์หรือเลยวันสุดท้ายของไฟล์ ใช้ NAV ในแอป
   const n = navAt(p, t), i = FH ? FH.plans.indexOf(p) : -1; if (i < 0) return n;
   FH.t ||= FH.rows.map(r => d2t(r[0])); if (n && n.t > FH.t[FH.t.length - 1]) return n;
   let j = FH.t.length - 1; while (j >= 0 && (FH.t[j] > t || !(FH.rows[j][i + 1] > 0))) j--;
   return j >= 0 ? {d: FH.rows[j][0], t: FH.t[j], v: FH.rows[j][i + 1]} : n;
+}
+let PD = {}; // จำผลไว้จนกว่ารายการหรือ NAV จะเปลี่ยน
+function portDaily() { // มูลค่าพอร์ตทุกวันที่มี NAV = หน่วยที่ถือวันนั้น × ราคาวันนั้นของแต่ละแผน · ยังไม่มีไฟล์ใช้จุดเดิม
+  if (!FH || !SERIES.length) return SERIES; if (PD.s === SERIES && PD.f === FH) return PD.out;
+  FH.t ||= FH.rows.map(r => d2t(r[0])); const t0 = Math.max(SERIES[0].t, FH.t[0]), t1 = FH.t[FH.t.length - 1], op = S.ledger?.opening, opT = op?.principal ? d2t(op.date) : null;
+  const days = [...new Set([...FH.t, ...SERIES.map(s => s.t)])].filter(t => t >= t0 && t <= t1).sort((a, b) => a - b), px = {}, h = {}, mid = []; let i = 0, j = 0, paid = 0;
+  for (const p of new Set(T.map(x => x.plan))) { const n = fhStart(p, t0); if (n) px[p] = n.v; }
+  for (const t of days) {
+    for (; i < FH.t.length && FH.t[i] <= t; i++) if (FH.t[i] >= t0) FH.plans.forEach((p, c) => { if (FH.rows[i][c + 1] > 0) px[p] = FH.rows[i][c + 1]; });
+    for (; j < T.length && T[j].t <= t; j++) { const x = T[j]; h[x.plan] = (h[x.plan] || 0) + x.units; if (x.kind === 'contrib') paid += x.amount; }
+    let v = 0, miss = false; const plans = []; for (const p in h) if (Math.abs(h[p]) >= 1e-6) { const q = FH.plans.includes(p) ? px[p] : navAt(p, t)?.v; if (!q) { miss = true; continue; } v += r2(h[p] * q); plans.push(p); }
+    if (!miss && plans.length) mid.push({t, date: t2d(t), value: r2(v), principal: r2(paid + (opT != null && t >= opT ? op.principal : 0)), plans});
+  }
+  const out = [...SERIES.filter(s => s.t < t0), ...mid, ...SERIES.filter(s => s.t > t1)]; PD = {s: SERIES, f: FH, out}; return out;
 }
 const fhDp = step => step >= 1 ? 0 : step >= .1 ? 1 : step >= .01 ? 2 : 3; // ทศนิยมของแกนราคา
 function fhFrom(k, last) { const y = +last.d.slice(0, 4); return k === 'YTD' ? d2t(`${y - 1}-12-31`) : last.t - ({'1M': 30, '1Y': 365, '3Y': 1095, '5Y': 1826}[k] || 1e9); }

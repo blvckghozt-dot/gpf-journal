@@ -597,6 +597,7 @@ const ASSETS = [
 ];
 const MTH = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
 
+async function qrModules(payload) { if (!window.qrcode) await loadScript('vendor/qrcode.js'); const q = window.qrcode(0, 'M'); q.addData(payload); q.make(); return q; } // QR ในภาพแชร์
 /* ---------- สมาชิก GPF Journal Pro (แทนหน้าบริจาคเดิม ตั้งแต่ 1 ม.ค. 2570) ---------- */
 function renderSupport() {
   const el = $('#v-support');
@@ -1421,12 +1422,12 @@ function sumGov(t) {
 }
 function rangeStart(t, r) { const d = new Date(t * 864e5); if (r === '1W') return t - 7; if (r === '1M') return t - 31; if (r === '5Y') return t - 1827; if (r === '3M') return t - 92; if (r === '6M') return t - 183; if (r === '1Y') return t - 366; if (r === '3Y') return t - 1096; if (r === 'YTD') return Date.UTC(d.getUTCFullYear() - 1, 11, 28) / 864e5; return -1e9; }
 function drawHomeChart() {
-  const el = $('#homeChart'); if (!el) return; const t = asOfT(); const a = rangeStart(t, S.range);
-  let pts = SERIES.filter(s => s.t >= a && s.t <= t); const before = SERIES.filter(s => s.t < a).pop(); if (before && S.range !== 'ALL') pts = [before, ...pts];
+  const el = $('#homeChart'); if (!el) return; fhWant(true); const all = portDaily(), t = asOfT(); const a = rangeStart(t, S.range);
+  let pts = all.filter(s => s.t >= a && s.t <= t); const before = all.filter(s => s.t < a).pop(); if (before && S.range !== 'ALL') pts = [before, ...pts];
   lineChart(el, {label: 'มูลค่าพอร์ตและเงินต้น', height: 200, yfmt: kfmt,
     series: [{name: 'มูลค่า', color: 'var(--accent)', area: true, pts: pts.map(s => [s.t, s.value])}, {name: 'เงินต้น', color: 'var(--gold)', dash: true, width: 1.6, step: true, end: false, pts: ['1W', '1M'].includes(S.range) ? [] : pts.map(s => [s.t, s.principal])}],
     markers: SW.map(s => ({t: s.t})),
-    tip: (x) => { const s = SERIES.find(q => q.t === x) || pts.filter(q => q.t <= x).pop(); if (!s) return ''; const sw = SW.find(w => w.t === x); return `<b>${thd(s.date, true)}</b><br>มูลค่า ${money(s.value)}<br><span style="color:var(--gold)">เงินต้น ${money(s.principal)}</span><br>กำไร <span class="${cls(s.value - s.principal)}">${money(s.value - s.principal, 2, true)}</span>${sw ? `<br><span style="color:var(--accent)">เปลี่ยนแผน → ${sw.ins.map(i => sh(i.plan)).join(', ')}</span>` : ''}`; }});
+    tip: (x) => { const s = pts.filter(q => q.t <= x).pop(); if (!s) return ''; const sw = SW.find(w => w.t === x), pl = s.plans || Object.keys(holdingsAt(s.t)); return `<b>${thd(s.date, true)}</b><br>มูลค่า ${money(s.value)}<br><span style="color:var(--gold)">เงินต้น ${money(s.principal)}</span><br>กำไร <span class="${cls(s.value - s.principal)}">${money(s.value - s.principal, 2, true)}</span><br>ถือ ${pl.map(p => esc(sh(p))).join(', ')}${sw ? `<br><span style="color:var(--accent)">เปลี่ยนแผน → ${sw.ins.map(i => sh(i.plan)).join(', ')}</span>` : ''}`; }});
 }
 function explainSheet(key) {
   const t = asOfT(); const st = periodStats(t); const ks = key ? [key] : ['week', 'month', 'ytd', 'all'];
