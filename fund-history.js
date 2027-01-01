@@ -52,6 +52,7 @@ function fhYears(all) { // ผลตอบแทนรายปีปฏิท�
 }
 function sheetFund(p, k) {
   if (!isPro()) return openSheet('แผน' + p, proCard('fund')); // ฟรีเห็นแค่ตารางเปรียบเทียบ
+  if (FHS?.p !== p) (window.madUses ||= []).push('fund');
   FHS = {p, k: k || FHS?.k || '1Y', story: false, file: null};
   openSheet('ประวัติราคา', '<div class="stack" id="fhBox"><div class="skel" style="height:40px"></div><div class="skel" style="height:200px"></div></div>');
   fhLoad().catch(e => { console.warn(e); return null; }).then(() => { if ($('#fhBox')) fhRender(); });

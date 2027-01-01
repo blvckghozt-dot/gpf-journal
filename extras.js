@@ -94,6 +94,7 @@ async function drawReport() {
   RPT.file = new File([blob], `gpf-report-${d.y}.png`, {type: 'image/png'}); for (const id of ['rptGo', 'rptPrint']) { const b = $('#' + id); if (b) b.disabled = false; }
 }
 function sheetReport(y) {
+  if (!document.querySelector('.chip[data-act="report"]')) (window.madUses ||= []).push('report'); // เปลี่ยนปีในหน้าต่างเดิมไม่นับซ้ำ
   const ys = reportYears(); if (!ys.length) return toast('ยังไม่มีข้อมูลรายปี'); y = ys.includes(+y) ? +y : ys[0]; const d = reportData(y);
   const chips = `<div class="chips">${ys.map(k => `<button class="chip" data-act="report" data-y="${k}" aria-pressed="${k === y}">${k}</button>`).join('')}</div>`;
   if (!isPro()) return openSheet('รายงานประจำปี', `<div class="stack">${chips}<div class="card"><div class="eyebrow">${d.gain >= 0 ? 'กำไร' : 'ขาดทุน'}ปี ${y}</div><div class="${cls(d.gain)}" style="font-family:var(--f-display);font-weight:700;font-size:26px">${money(d.gain, 2, true)} · ${pct(d.r)}</div><p class="note" style="margin:4px 0 0">ข้อมูลถึง ${thd(d.endP.date, true)}</p></div>${proCard('report')}</div>`);
@@ -157,6 +158,7 @@ const Push = {
     if (!isPro() || !this.on() || !this.can() || Notification.permission !== 'granted') return; try { if (Date.now() - (this.cfg().at || 0) < 7 * 864e5 && await (await navigator.serviceWorker.ready).pushManager.getSubscription()) return; await this.enable(); } catch (e) { console.warn(e); } },
 };
 function sheetPush() {
+  (window.madUses ||= []).push('push');
   const f = Push.cfg(), ios = ENV.ios && !ENV.standalone(), units = Push.holdings(), ex = Object.keys(units).length ? pushMessage(S.navFile || {}, {units, money: f.money && !HIDE, drop: 0}, Date.now()) : null;
   const demo = ex ? `<div class="card" style="background:var(--surface-2)"><div class="eyebrow">ตัวอย่างจากพอร์ตของคุณ</div><b>${esc(ex.title)}</b><div class="note" style="white-space:pre-line">${esc(ex.body)}</div></div>` : '<div class="banner info"><span>ใส่ยอดและแผนในหน้าแรกก่อน แจ้งเตือนจึงจะบอกกำไรขาดทุนได้</span></div>';
   if (!isPro()) return openSheet('แจ้งเตือน NAV', `<div class="stack">${demo}${ios ? '<p class="note" style="margin:0">iPhone และ iPad ต้องใช้ iOS 16.4 ขึ้นไป และติดตั้งแอปลงหน้าจอโฮมก่อน จึงจะรับแจ้งเตือนได้</p>' : Push.can() ? '' : '<p class="note" style="margin:0">เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือน ต้องเปิดด้วย Chrome หรือติดตั้งแอปลงหน้าจอก่อน</p>'}${proCard('push')}</div>`);
@@ -196,6 +198,7 @@ function refCard() {
   return Ref.needSignIn ? `<div class="card stack" style="margin-top:8px;border:1.5px solid var(--accent)"><b>🎁 รับ Pro ฟรี 30 วัน</b><p class="note" style="margin:0">นำเข้าข้อมูลแล้ว เหลือเข้าสู่ระบบด้วย Google เพื่อรับสิทธิ์ เพื่อนที่ชวนก็ได้ 30 วันด้วย ข้อมูลพอร์ตไม่ถูกส่งออกจากเครื่อง</p><a class="btn block" href="${accReturn('/')}">เข้าสู่ระบบรับสิทธิ์</a></div>` : '';
 }
 async function sheetRef() {
+  (window.madUses ||= []).push('ref');
   openSheet('ชวนเพื่อน', '<p class="note" id="refLoad">กำลังโหลด…</p>'); let j, err; try { j = await Ref.call('/api/ref/gpf'); } catch (e) { err = e; } if (!$('#refLoad')) return; const b = $('#sheetBody');
   const how = '<ol class="guide" style="margin:0"><li>ส่งลิงก์ของคุณให้เพื่อนที่เป็นสมาชิก กบข.</li><li>เพื่อนเปิดลิงก์ นำเข้า PDF จาก My GPF แล้วเข้าสู่ระบบด้วย Google</li><li>ได้ Pro เพิ่มคนละ 30 วันทันที</li></ol>';
   const rules = '<p class="note" style="margin:0">นับเฉพาะเพื่อนที่สร้างบัญชี Math a Day มาไม่เกิน 14 วัน คนละครั้ง · คนชวนได้สิทธิ์สูงสุด 12 คนต่อปี · สิทธิ์ที่ได้ก่อน 1 ม.ค. 2570 เริ่มนับวันที่ 1 ม.ค. · แลกเป็นเงินไม่ได้</p>';

@@ -847,6 +847,7 @@ function goTab(t) {
   if (t !== 'plan' && !views[t]) return;
   S.tab = t; render(); window.scrollTo({top: 0}); try { history.replaceState(null, '', '#' + viewId()); } catch {}
 }
+let USED = '';
 function render() {
   document.documentElement.toggleAttribute('data-hide', HIDE);
   $('#btnHide').setAttribute('aria-pressed', HIDE);
@@ -858,7 +859,8 @@ function render() {
   { const tb = $('.tabbar'); if (tb) document.documentElement.style.setProperty('--tabh', tb.offsetHeight + 'px'); }
   const lastNav = NAVDATES[NAVDATES.length - 1];
   $('#hdrSub').textContent = lastNav ? `NAV ล่าสุด ${thd(lastNav, true)}` : 'สมุดบัญชี กบข. ส่วนตัว';
-  if (!proGate()) views[vid]();
+  const locked = proGate(); if (!locked) views[vid]();
+  if (USED !== vid) { USED = vid; (window.madUses ||= []).push('v.' + vid, ...(locked ? ['lock'] : [])); } // นับแค่ว่าเปิดหน้าไหน ไม่มีตัวเลขหรือข้อมูลในพอร์ต
 }
 
 /* ---------- Pro (เปิดให้ใช้ฟรีทุกส่วนถึง 31 ธ.ค. 2569) ---------- */
@@ -986,7 +988,7 @@ function quickSave() {
   const sum = S.quickRows.length === 1 ? 100 : rows.reduce((s, r) => s + +r.w, 0); if (Math.abs(sum - 100) > 0.01) return toast(`สัดส่วนรวมต้องเป็น 100% (ตอนนี้ ${nf(sum, 0)}%)`);
   const navDate = NAVDATES[NAVDATES.length - 1];
   store.set('quick', {amount: r2(amt), date: todayD(), navDate, parts: rows.map(r => { const w = S.quickRows.length === 1 ? 1 : +r.w / 100; return {plan: r.plan, units: r4(amt * w / navAt(r.plan, 1e9).v)}; })});
-  S.quickEdit = false; render(); window.scrollTo({top: 0}); Push.snap().catch(console.warn);
+  (window.madUses ||= []).push('quick'); S.quickEdit = false; render(); window.scrollTo({top: 0}); Push.snap().catch(console.warn);
 }
 function quickEdit() {
   const q = store.get('quick', null); if (!q) return; const v = quickVal(q, navLastT()) || q.amount;
@@ -1158,8 +1160,8 @@ function sheetShare(k, day, year) {
     $('#sharePl').addEventListener('change', e => { SHARE.plans = e.target.checked; store.set('sharePlans', SHARE.plans); go(); });
     $('#shareMo').addEventListener('change', e => { SHARE.money = e.target.checked; store.set('shareMoney', SHARE.money); $('#shareNote').textContent = SHARE.money ? 'ภาพมีจำนวนเงิน ไม่มีชื่อหรือเลขสมาชิก' : 'ภาพแสดงเฉพาะ % ไม่มีจำนวนเงิน ชื่อ หรือเลขสมาชิก'; go(); });
     const save = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(SHARE.file); a.download = SHARE.file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('บันทึกรูปแล้ว'); };
-    $('#shareSave').addEventListener('click', () => SHARE.file && save());
-    $('#shareGo').addEventListener('click', async () => { if (!SHARE.file) return; if (!navigator.canShare?.({files: [SHARE.file]})) return save(); try { await navigator.share(SHARE.story ? {files: [SHARE.file]} : {files: [SHARE.file], text: SHARE.text}); } catch (e) { if (e?.name !== 'AbortError') save(); } });
+    $('#shareSave').addEventListener('click', () => { if (!SHARE.file) return; (window.madUses ||= []).push('share'); save(); });
+    $('#shareGo').addEventListener('click', async () => { if (!SHARE.file) return; (window.madUses ||= []).push('share'); if (!navigator.canShare?.({files: [SHARE.file]})) return save(); try { await navigator.share(SHARE.story ? {files: [SHARE.file]} : {files: [SHARE.file], text: SHARE.text}); } catch (e) { if (e?.name !== 'AbortError') save(); } });
     go();
   });
 }
@@ -2409,7 +2411,7 @@ function sheetImport() {
       $('#pdfRes').innerHTML = `<div class="card stack">${tally}${out.map(r => `<div><div class="row between"><b style="font-size:14px;word-break:break-all">${esc(r.name)}</b><span class="pill ${['plan', 'detail', 'summary', 'units'].includes(r.kind) ? 'ok' : 'bad'}">${lab[r.kind]}</span></div><div class="note">${r.rows ? `${r.rows.length} รายการ · ปี ${yrs(r)}` : r.summary ? `ปี ${r.summary.year} · ยอด ${moneyN(r.summary.total?.[2])} ณ ${thd(r.summary.asOf)}` : r.units ? `${Object.keys(r.units.rows).length} แผน · ${moneyN(r.units.total)} ณ ${thd(r.units.asOf)}` : ''}</div>${r.warns.slice(0, 3).map(w => `<div class="note" style="color:var(--warn)">${esc(w)}</div>`).join('')}</div>`).join('')}
         ${(() => { const M2 = mergeLedger(S.ledger || {txns: [], detail: [], summary: [], files: []}, out); const iss = ledgerIssues(M2); return `<div class="note">หลังรวมแล้วจะมีข้อมูล: ${coverageText(M2)}</div>${iss.map(i => `<div class="banner" style="background:var(--${{bad: 'down', warn: 'warn', info: 'accent'}[i.level]}-soft)">${esc(i.text)}</div>`).join('')}`; })()}
         <div id="pdfCheck"></div><button class="btn block" id="pdfSave" ${out.some(r => ['plan', 'detail', 'summary', 'units'].includes(r.kind)) ? '' : 'disabled'}>รวมเข้าพอร์ต</button></div>`;
-      $('#pdfSave')?.addEventListener('click', async () => { const fresh = $('#pdfReplace')?.checked; if (fresh) await clearData(); const L = mergeLedger((!fresh && S.ledger) || {txns: [], detail: [], summary: [], files: []}, out); await saveLedger(L); closeSheet(); toast(`นำเข้าแล้ว · ${L.txns.length} รายการ`); Ref.claim(); });
+      $('#pdfSave')?.addEventListener('click', async () => { const fresh = $('#pdfReplace')?.checked; if (fresh) await clearData(); const L = mergeLedger((!fresh && S.ledger) || {txns: [], detail: [], summary: [], files: []}, out); await saveLedger(L); (window.madUses ||= []).push('import'); closeSheet(); toast(`นำเข้าแล้ว · ${L.txns.length} รายการ`); Ref.claim(); });
     });
   });
 }
