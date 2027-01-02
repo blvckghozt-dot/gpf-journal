@@ -1012,7 +1012,7 @@ function renderQuick(el, q) {
   <button class="btn sec block" data-act="share" style="margin-top:10px">📤 แชร์</button>
   <div class="card stack" style="margin-top:12px;border:1.5px solid var(--accent)"><div><div class="eyebrow">ขั้นต่อไป</div><h3>อยากรู้กำไรจริง และการย้ายแผนที่ผ่านมาได้หรือเสียกี่บาท</h3></div>
     <p class="note" style="margin:0">ตัวเลขด้านบนคิดจากยอดที่คุณกรอก ใส่ไฟล์ PDF ของปีล่าสุด 4 ไฟล์จาก My GPF แอปจะคำนวณหน่วยจริง เงินต้น และกำไรให้ ปีก่อนหน้าค่อยเพิ่มทีหลังได้ ไฟล์อ่านในเครื่องคุณ ไม่ส่งไปที่ไหน</p>
-    <button class="btn block" data-act="import">นำเข้า PDF</button><button class="btn ghost block" data-act="guide" data-gtab="gpf">📄 ดูวิธีโหลดไฟล์แบบมีรูป</button></div>
+    ${gapNote()}<button class="btn block" data-act="import">นำเข้า PDF</button><button class="btn ghost block" data-act="guide" data-gtab="gpf">📄 ดูวิธีโหลดไฟล์แบบมีรูป</button></div>
   <div class="sec-h"><h2>ถ้าถือสัดส่วนนี้มาตลอด</h2></div>
   <div class="periods">${per.map(x => x.wait ? `<div class="period"><span class="k"><span>${x.l}</span></span><span class="v muted">…</span><span class="p">&nbsp;</span><span class="s">กำลังโหลดราคา</span></div>` : `<div class="period"><span class="k"><span>${x.l}</span></span><span class="v ${cls(x.s.gain)}">${money(x.s.gain, 0, true)}</span><span class="p ${cls(x.s.gain)}">${pct(x.s.r)}</span><span class="s">ตั้งแต่ ${thd(t2d(x.a))}</span></div>`).join('')}</div>
   <p class="note">คิดจากจำนวนหน่วยวันนี้คูณ NAV ย้อนหลัง ไม่ใช่กำไรจริงของคุณ เพราะยังไม่รู้เงินนำส่งและแผนที่เคยถือ ผลตอบแทนในอดีตไม่รับประกันอนาคต${FHW === 'err' ? '<br>โหลดราคารายวันไม่ได้ ช่อง 1 ปีและ 3 ปีจึงอาจคลาดเคลื่อน' : ''}</p>
@@ -1170,10 +1170,18 @@ function emptyPortfolio(el) {
   if (S.mode === 'loading') { el.innerHTML = `<div class="card stack" style="margin-top:8px"><div class="skel" style="width:40%"></div><div class="skel" style="height:40px;width:70%"></div><div class="skel"></div><div class="skel" style="width:80%"></div><p class="note" style="margin:0">กำลังโหลดพอร์ตของคุณ…</p></div>`; return true; }
   if (T.length) return false;
   if (SA) { const q = quickGet(), home = el.id === 'v-home'; if (q && home && !S.quickEdit) { renderQuick(el, q); return true; }
-    el.innerHTML = (home ? refCard() + quickForm() : '') + installCard() + (S.quickEdit && home ? '<button class="btn ghost block" data-act="quickcancel">ยกเลิก</button><button class="btn ghost block" data-act="quickclear" style="color:var(--down)">ลบยอดที่กรอกไว้</button>' : onboarding()); return true; }
+    el.innerHTML = (home ? gapNote() + refCard() + quickForm() : gapNote()) + installCard() + (S.quickEdit && home ? '<button class="btn ghost block" data-act="quickcancel">ยกเลิก</button><button class="btn ghost block" data-act="quickclear" style="color:var(--down)">ลบยอดที่กรอกไว้</button>' : onboarding()); return true; }
   el.innerHTML = `<div class="card empty" style="margin-top:8px"><h3>ยังไม่มีข้อมูลพอร์ต</h3><p class="note">นำเข้าไฟล์ PDF ใบแจ้งยอดจากแอป My GPF (ตามแผนการลงทุน, ตามประเภทเงิน และสรุปยอด) แล้วแอปจะคำนวณหน่วย มูลค่า และกำไรให้ทั้งหมด${S.mode === 'local' ? '<br><br>ตอนนี้เปิดหน้านี้นอกแอป Claude จึงอ่านข้อมูลที่บันทึกไว้ไม่ได้ เปิดลิงก์นี้ในแอป Claude เพื่อดูพอร์ตของคุณ' : ''}</p><button class="btn" data-act="import">นำเข้า PDF</button></div>`;
   return true;
 }
+/* ---------- ประกาศ: My GPF ไม่มีไฟล์ปี 2569 (เริ่ม 2 ม.ค. 2570) ---------- */
+// ไฟล์กลับมาแล้ว: ตั้ง GAP_END เป็นวันที่ผ่านไปแล้ว ประกาศหายทุกจุด (ถ้าลืม จะหายเองวันที่ตั้งไว้)
+const GAP_END = Date.parse('2027-03-01T00:00:00+07:00');
+const gapNote = () => Date.now() >= GAP_END ? '' : `<div class="banner gap69" role="note" style="display:block;margin-top:8px"><b style="font-size:15px">📢 ตอนนี้ My GPF ไม่มีไฟล์ปี 2569 ให้โหลด</b>
+  <div style="margin-top:4px">ตั้งแต่ขึ้นปีใหม่ ยอดเงินและรายการเคลื่อนไหวปี 2569 ไม่แสดงใน My GPF คุณไม่ได้ทำอะไรผิด ระหว่างนี้ทำแบบนี้ได้</div>
+  <ul class="guide" style="margin:6px 0 0"><li><b>ใช้แบบเร็วไปก่อน</b> กรอกยอดเงินและแผนที่ถือในหน้าแรก ไม่ต้องมีไฟล์</li>
+  <li><b>โหลดไฟล์ปี 2568 และก่อนหน้าเก็บไว้</b> รอไฟล์ปี 2569 กลับมา แล้วค่อยนำเข้าพร้อมกัน</li></ul>
+  <details style="margin-top:6px"><summary style="cursor:pointer">ไฟล์จะกลับมาเมื่อไร / นำเข้าเลยได้ไหม</summary><div style="margin-top:4px">เรายังไม่พบประกาศของ กบข. เรื่องนี้ (เช็ก 2 ม.ค. 2570) เว็บ กบข. บอกว่าใบแจ้งยอดประจำปีออกช่วงเดือนมกราคมของทุกปี สอบถามได้ที่ กบข. โทร. 1179<br>นำเข้าไฟล์ปีเก่าตอนนี้ก็ได้ แต่ยอดจะยังไม่รวมเงินนำส่งและการย้ายแผนปี 2569 ใครเคยนำเข้าไฟล์ปี 2569 ไว้แล้ว ข้อมูลในแอปยังอยู่</div></details></div>`;
 const DL_GUIDE = `<ol class="guide"><li>เปิดแอป <b>My GPF</b> → แท็บ <b>My Account</b> → <b>ดูยอดเงินย้อนหลังรายปี</b> (ได้สูงสุด 5 ปี)</li>
   <li>แท็บ <b>ตามประเภทเงินนำส่ง</b>: ทุกปี กด <b>ดาวน์โหลด</b> ทั้ง 2 ปุ่ม คือ "ดูยอดเงิน" และ "ดูรายละเอียดรายการ"</li>
   <li>แท็บ <b>ตามแผนการลงทุน</b>: ทุกปี กด <b>ดาวน์โหลด</b> ทั้ง 2 ปุ่มเช่นกัน "ดูรายละเอียดรายการ" <span class="pill warn">สำคัญที่สุด</span> และ "ดูยอดเงิน" (จำนวนหน่วยแต่ละแผน)</li>
@@ -1283,8 +1291,8 @@ function guideGpf() {
     web: '',
   };
   const src = GSRC || (d === 'pc' ? 'web' : 'app');
-  if (src === 'web') return `${devBar()}${guideWeb(d, where)}`;
-  return `${devBar()}<p class="note" style="margin:0">โหลดไฟล์ PDF จากแอป <b>My GPF</b> ของ กบข. ปีละ 4 ไฟล์ ย้อนหลังได้ 5 ปี <b>รวม 20 ไฟล์</b> ทำครั้งเดียว ใช้เวลาราว 5–10 นาที</p>
+  if (src === 'web') return `${devBar()}${gapNote()}${guideWeb(d, where)}`;
+  return `${devBar()}${gapNote()}<p class="note" style="margin:0">โหลดไฟล์ PDF จากแอป <b>My GPF</b> ของ กบข. ปีละ 4 ไฟล์ ย้อนหลังได้ 5 ปี <b>รวม 20 ไฟล์</b> ทำครั้งเดียว ใช้เวลาราว 5–10 นาที</p>
     ${gStep(1, 'เปิดแอป My GPF แล้วกด "My Account"', 'อยู่แถบเมนูด้านล่าง', 'step1-my-account.jpg')}
     ${gStep(2, 'กดแท็บ "ยอดเงิน กบข."', 'อยู่ด้านบน ถัดจาก "สรุปข้อมูล"', 'step2-balance-tab.jpg')}
     ${gStep(3, 'เลื่อนลงแล้วกด "ดูยอดเงินย้อนหลังรายปี"', '', 'step3-yearly.jpg')}
@@ -2394,7 +2402,7 @@ async function readPdf(file) {
   return pages;
 }
 function sheetImport() {
-  openSheet('นำเข้า PDF จาก My GPF', `<div class="stack">${NEED20}<p class="note" style="margin:0">ไฟล์ปีที่เคยนำเข้าจะถูกแทนที่ด้วยไฟล์ใหม่ ส่วนปีอื่นยังอยู่ครบ จึงนำเข้าเพิ่มทีหลังได้</p>${S.ledger?.txns?.length ? `<div class="note">ตอนนี้มีข้อมูล: ${coverageText(S.ledger)}</div>` : ''}
+  openSheet('นำเข้า PDF จาก My GPF', `<div class="stack">${gapNote()}${NEED20}<p class="note" style="margin:0">ไฟล์ปีที่เคยนำเข้าจะถูกแทนที่ด้วยไฟล์ใหม่ ส่วนปีอื่นยังอยู่ครบ จึงนำเข้าเพิ่มทีหลังได้</p>${S.ledger?.txns?.length ? `<div class="note">ตอนนี้มีข้อมูล: ${coverageText(S.ledger)}</div>` : ''}
     ${S.ledger?.txns?.length ? `<label class="row" style="gap:8px;font-size:14px"><input type="checkbox" id="pdfReplace"> ล้างข้อมูลเดิมทั้งหมดก่อนนำเข้า (เริ่มใหม่)</label>` : ''}
     <details><summary class="note" style="cursor:pointer">ดูขั้นตอนโหลดไฟล์แบบย่อ</summary>${DL_GUIDE}<p class="note" style="margin:0">ไฟล์ย้อนหลังไม่ถึงปีแรกที่เป็นสมาชิกก็ได้ แอปจะคำนวณยอดยกมาของเงินก่อนหน้านั้นจากไฟล์ "ดูยอดเงิน" ของปีแรกให้เอง</p></details>
     <label class="btn block" for="pdfIn">เลือกไฟล์ PDF</label><input id="pdfIn" type="file" accept="application/pdf,.pdf" multiple hidden><div id="pdfRes"></div></div>`, b => {
